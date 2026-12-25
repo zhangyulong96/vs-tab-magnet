@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
 
@@ -67,6 +68,14 @@ namespace RelatedTabs
                     Margin = new Thickness(index == 0 ? 0 : layout.Appearance.SuffixGap, 0, 0, 0),
                     FontWeight = index == layout.Active ? FontWeights.Bold : FontWeights.Normal
                 };
+                ToolTip tip = new ToolTip
+                {
+                    Content = entry.Description,
+                    Placement = PlacementMode.Bottom,
+                    PlacementTarget = button
+                };
+                button.ToolTip = tip;
+                button.Unloaded += (sender, args) => tip.IsOpen = false;
                 if (layout.OpenTitle != null)
                     button.SetValue(NavigationProperty, new HeaderNavigation(layout.Marker, () => entry.Activate));
                 AutomationProperties.SetName(button, entry.Description);

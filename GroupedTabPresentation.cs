@@ -28,6 +28,7 @@ namespace RelatedTabs
         private bool templateUnavailableReported;
         private bool discoveryReported;
         private TitlePress titlePress;
+        private bool nativeButtonPress;
         private readonly Action schedule;
         private readonly Action refresh;
 
@@ -166,9 +167,15 @@ namespace RelatedTabs
                 return;
 
             titlePress = null;
+            nativeButtonPress = false;
             DependencyObject element = args.OriginalSource as DependencyObject;
+            bool buttonFound = false;
             while (element != null)
             {
+                buttonFound |= element is ButtonBase;
+                if (buttonFound && element is TabItem nativeTab &&
+                    applied.Any(group => group.Contains(nativeTab)))
+                    nativeButtonPress = true;
                 HeaderNavigation navigation = (HeaderNavigation)element.GetValue(CompositeHeader.NavigationProperty);
                 if (navigation != null)
                 {
@@ -186,7 +193,11 @@ namespace RelatedTabs
                     }
 
                     args.Handled = true;
-                    element.Dispatcher.BeginInvoke(DispatcherPriority.Input, activate);
+                    if (args.ClickCount == 1)
+                    {
+                        UIElement root = (UIElement)sender;
+                        titlePress = new TitlePress(root, args.GetPosition(root), activate, true);
+                    }
                     return;
                 }
                 element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
@@ -205,8 +216,15 @@ namespace RelatedTabs
             if (args.ChangedButton != MouseButton.Left)
                 return;
 
+            if (nativeButtonPress)
+            {
+                nativeButtonPress = false;
+                ((UIElement)sender).Dispatcher.BeginInvoke(DispatcherPriority.Loaded, refresh);
+            }
             TitlePress press = titlePress;
             titlePress = null;
+            if (press?.Suffix == true)
+                args.Handled = true;
             if (press != null && ReferenceEquals(press.Root, sender)
                 && !press.HasMoved(args.GetPosition(press.Root)))
                 press.Root.Dispatcher.BeginInvoke(DispatcherPriority.Input, press.Activate);
@@ -245,6 +263,9 @@ namespace RelatedTabs
 
         private void OpenTab(Tab tab)
         {
+            PropertyInfo selected = tab.View.GetType().GetProperty("IsSelected");
+            if (selected?.GetValue(tab.View) is bool active && active)
+                return;
             // Let the shell activate the editor with its native tab fully restored.
             Reset();
             try
@@ -279,12 +300,14 @@ namespace RelatedTabs
             internal readonly UIElement Root;
             private readonly Point origin;
             internal readonly Action Activate;
+            internal readonly bool Suffix;
 
-            internal TitlePress(UIElement root, Point origin, Action activate)
+            internal TitlePress(UIElement root, Point origin, Action activate, bool suffix = false)
             {
                 Root = root;
                 this.origin = origin;
                 Activate = activate;
+                Suffix = suffix;
             }
 
             internal bool HasMoved(Point position) =>
@@ -373,8 +396,11 @@ namespace RelatedTabs
             private DataTemplate compositeTitle;
             private ItemContainerGenerator generator;
             private bool refreshingHiddenTabs;
+            private object previousToolTipTarget;
+            private object previousToolTipPlacement;
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
             internal UIElement InputRoot => PresentationSource.FromVisual(items[representative])?.RootVisual as UIElement;
+            internal bool Contains(TabItem item) => items.Contains(item);
 
             internal GroupVisual(TabFamily family, TabItem[] items, int representative, bool selected,
                 TabAppearance appearance, Action schedule)
@@ -414,6 +440,10 @@ namespace RelatedTabs
                 if (count != items.Length)
                     return false;
 
+                previousToolTipTarget = visible.ReadLocalValue(ToolTipService.PlacementTargetProperty);
+                previousToolTipPlacement = visible.ReadLocalValue(ToolTipService.PlacementProperty);
+                visible.SetValue(ToolTipService.PlacementTargetProperty, visible);
+                visible.SetValue(ToolTipService.PlacementProperty, PlacementMode.Bottom);
                 for (int index = 0; index < items.Length; index++)
                 {
                     if (index == representative)
@@ -464,6 +494,18 @@ namespace RelatedTabs
                 hidden.Clear();
                 if (titlePresenter != null)
                 {
+                    TabItem visible = items[representative];
+                    if (ReferenceEquals(visible.GetValue(ToolTipService.PlacementTargetProperty), visible))
+                    {
+                        if (previousToolTipTarget == DependencyProperty.UnsetValue)
+                            visible.ClearValue(ToolTipService.PlacementTargetProperty);
+                        else
+                            visible.SetValue(ToolTipService.PlacementTargetProperty, previousToolTipTarget);
+                        if (previousToolTipPlacement == DependencyProperty.UnsetValue)
+                            visible.ClearValue(ToolTipService.PlacementProperty);
+                        else
+                            visible.SetValue(ToolTipService.PlacementProperty, previousToolTipPlacement);
+                    }
                     if (ReferenceEquals(titlePresenter.ContentTemplate, compositeTitle))
                         titlePresenter.SetCurrentValue(ContentPresenter.ContentTemplateProperty, previousTitle);
                     titlePresenter = null;
