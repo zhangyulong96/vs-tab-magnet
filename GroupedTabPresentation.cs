@@ -170,9 +170,22 @@ namespace RelatedTabs
             nativeButtonPress = false;
             DependencyObject element = args.OriginalSource as DependencyObject;
             bool buttonFound = false;
+            bool pinFound = false;
             while (element != null)
             {
                 buttonFound |= element is ButtonBase;
+                pinFound |= element is ButtonBase button && button.Name.IndexOf("PinButton", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (pinFound && element is TabItem pinTab)
+                {
+                    GroupVisual pinnedGroup = applied.FirstOrDefault(group => group.Contains(pinTab));
+                    if (pinnedGroup != null)
+                    {
+                        args.Handled = true;
+                        UIElement root = (UIElement)sender;
+                        titlePress = new TitlePress(root, args.GetPosition(root), () => ToggleGroupPin(pinnedGroup), true);
+                        return;
+                    }
+                }
                 if (buttonFound && element is TabItem nativeTab &&
                     applied.Any(group => group.Contains(nativeTab)))
                     nativeButtonPress = true;
@@ -234,6 +247,32 @@ namespace RelatedTabs
         {
             if (frame != null)
                 activations.GetValue(frame, key => new Activation()).Order = ++activationOrder;
+        }
+
+        private void ToggleGroupPin(GroupVisual group)
+        {
+            List<Tab> members = group.Family.Tabs;
+            PropertyInfo[] properties = members.Select(tab => tab.View.GetType().GetProperty("IsPinned")).ToArray();
+            if (properties.Any(property => property == null || !property.CanWrite))
+                return;
+            bool[] previous = members.Select((tab, index) => (bool)properties[index].GetValue(tab.View)).ToArray();
+            bool pinned = !previous.All(value => value);
+            Reset();
+            try
+            {
+                for (int index = 0; index < members.Count; index++)
+                    properties[index].SetValue(members[index].View, pinned);
+            }
+            catch (Exception error) when (error is TargetInvocationException || error is System.Runtime.InteropServices.COMException)
+            {
+                for (int index = 0; index < members.Count; index++)
+                    properties[index].SetValue(members[index].View, previous[index]);
+                ActivityLog.LogWarning("Tab Magnet", "Could not pin the composite tab: " + error.GetBaseException().Message);
+            }
+            finally
+            {
+                Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, refresh);
+            }
         }
 
         private int FindRepresentative(TabFamily family, int selected)

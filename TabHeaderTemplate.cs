@@ -93,7 +93,7 @@ namespace RelatedTabs
             {
                 Content = content,
                 Template = TipTemplate,
-                Placement = PlacementMode.Bottom,
+                Placement = PlacementMode.MousePoint,
                 PlacementTarget = owner,
                 HorizontalOffset = 0,
                 VerticalOffset = 3,
@@ -102,12 +102,12 @@ namespace RelatedTabs
             tip.SetResourceReference(Control.BackgroundProperty, SystemColors.InfoBrushKey);
             tip.SetResourceReference(Control.ForegroundProperty, SystemColors.InfoTextBrushKey);
             owner.ToolTip = tip;
-            ToolTipService.SetPlacement(owner, PlacementMode.Bottom);
+            ToolTipService.SetPlacement(owner, PlacementMode.MousePoint);
             ToolTipService.SetPlacementTarget(owner, owner);
             tip.Opened += (sender, args) =>
             {
                 tip.PlacementTarget = owner;
-                tip.Placement = PlacementMode.Bottom;
+                tip.Placement = PlacementMode.MousePoint;
                 if (!owner.IsVisible || PresentationSource.FromVisual(owner) == null)
                     tip.IsOpen = false;
             };

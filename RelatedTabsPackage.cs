@@ -13,8 +13,8 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-[assembly: AssemblyVersion("0.2.10.0")]
-[assembly: AssemblyFileVersion("0.2.10.0")]
+[assembly: AssemblyVersion("0.2.11.0")]
+[assembly: AssemblyFileVersion("0.2.11.0")]
 
 namespace RelatedTabs
 {
@@ -342,7 +342,7 @@ namespace RelatedTabs
             view = frameView.GetValue(frame);
             group = frameGroup.GetValue(frame);
             return view != null && group != null && !ReferenceEquals(previewView.GetValue(group), view)
-                && !(bool)isPinned.GetValue(view) && (bool)isVisible.GetValue(view);
+                && (bool)isVisible.GetValue(view);
         }
 
         internal bool PlaceAfter(object sourceView, object headerView, object group)
