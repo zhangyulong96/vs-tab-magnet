@@ -93,21 +93,27 @@ namespace RelatedTabs
             {
                 Content = content,
                 Template = TipTemplate,
-                Placement = PlacementMode.MousePoint,
+                Placement = PlacementMode.Custom,
                 PlacementTarget = owner,
                 HorizontalOffset = 0,
-                VerticalOffset = 3,
+                VerticalOffset = 0,
                 Padding = new Thickness(8, 5, 8, 5)
             };
-            tip.SetResourceReference(Control.BackgroundProperty, SystemColors.InfoBrushKey);
-            tip.SetResourceReference(Control.ForegroundProperty, SystemColors.InfoTextBrushKey);
+            tip.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.ToolTipBrushKey);
+            tip.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.ToolTipTextBrushKey);
+            tip.SetResourceReference(Control.BorderBrushProperty, EnvironmentColors.ToolTipBorderBrushKey);
             owner.ToolTip = tip;
-            ToolTipService.SetPlacement(owner, PlacementMode.MousePoint);
+            tip.CustomPopupPlacementCallback = (popupSize, targetSize, offset) =>
+            {
+                Point mouse = System.Windows.Input.Mouse.GetPosition(owner);
+                return new[] { new CustomPopupPlacement(new Point(mouse.X, mouse.Y + 20), PopupPrimaryAxis.None) };
+            };
+            ToolTipService.SetPlacement(owner, PlacementMode.Custom);
             ToolTipService.SetPlacementTarget(owner, owner);
             tip.Opened += (sender, args) =>
             {
                 tip.PlacementTarget = owner;
-                tip.Placement = PlacementMode.MousePoint;
+                tip.Placement = PlacementMode.Custom;
                 if (!owner.IsVisible || PresentationSource.FromVisual(owner) == null)
                     tip.IsOpen = false;
             };
@@ -117,7 +123,8 @@ namespace RelatedTabs
         private static ControlTemplate CreateTipTemplate()
         {
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.BorderBrushProperty, SystemColors.ActiveBorderBrush);
+            border.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush")
+                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background")
                 { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
