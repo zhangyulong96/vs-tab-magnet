@@ -32,11 +32,13 @@ try {
     $ideFolder = Split-Path -Parent $ide
     $profile = Join-Path $env:LOCALAPPDATA "Microsoft\VisualStudio\18.0_$($instance.instanceId)$suffix"
     $extensions = Join-Path $profile 'Extensions'
+    $expectedVersion = '0.2.6'
     function Test-TrialInstallation {
         if (!(Test-Path -LiteralPath $extensions -PathType Container)) { return $false }
         foreach ($file in Get-ChildItem -LiteralPath $extensions -Filter 'extension.vsixmanifest' -File -Recurse) {
             [xml]$metadata = Get-Content -LiteralPath $file.FullName -Raw
-            if ($metadata.PackageManifest.Metadata.Identity.Id -eq $extensionId) { return $true }
+            if ($metadata.PackageManifest.Metadata.Identity.Id -eq $extensionId -and
+                ($remove -or $metadata.PackageManifest.Metadata.Identity.Version -eq $expectedVersion)) { return $true }
         }
         return $false
     }

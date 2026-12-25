@@ -243,6 +243,9 @@ namespace RelatedTabs
 
         private void OpenTab(Tab tab)
         {
+            // Restore the native tab before the shell activates its editor. A zero-width
+            // selected tab can make the document well lay out the editor as hidden.
+            Reset();
             try
             {
                 int result = tab.Frame.Show();
@@ -255,6 +258,10 @@ namespace RelatedTabs
             catch (System.Runtime.InteropServices.COMException)
             {
                 // The editor may have been closed since the input was queued.
+            }
+            finally
+            {
+                schedule();
             }
             ActivityLog.LogWarning("Tab Magnet", "Visual Studio could not activate the selected editor.");
         }
