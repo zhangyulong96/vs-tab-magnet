@@ -18,6 +18,7 @@ namespace RelatedTabs
     internal sealed class GroupedTabPresentation
     {
         private const string DocumentTabItemType = "Microsoft.VisualStudio.PlatformUI.Shell.Controls.DocumentTabItem";
+        private const string DragHeaderType = "Microsoft.VisualStudio.PlatformUI.Shell.Controls.DragUndockHeader";
         private readonly List<GroupVisual> applied = new List<GroupVisual>();
         private readonly HashSet<UIElement> inputRoots = new HashSet<UIElement>();
         private readonly HashSet<string> reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -58,6 +59,8 @@ namespace RelatedTabs
 
                 int selected = family.Tabs.FindIndex(tab => items[tab.View].IsSelected);
                 Tab anchor = family.Tabs[FindRepresentative(family, selected)];
+                if (FindTitlePresenter(items[anchor.View], anchor.View) == null)
+                    continue;
                 Tab previous = anchor;
                 foreach (Tab member in family.Tabs)
                 {
@@ -319,6 +322,34 @@ namespace RelatedTabs
             }
         }
 
+        private static ContentPresenter FindTitlePresenter(TabItem item, object view)
+        {
+            object title = view.GetType().GetProperty("Title")?.GetValue(view);
+            if (title == null)
+                return null;
+
+            ContentPresenter result = null;
+            foreach (ContentPresenter presenter in VisualDescendants(item).OfType<ContentPresenter>())
+            {
+                if (presenter.ContentTemplate == null || !ReferenceEquals(presenter.Content, title)
+                    || !HasDragHeader(presenter, item))
+                    continue;
+                if (result != null)
+                    return null;
+                result = presenter;
+            }
+            return result;
+        }
+
+        private static bool HasDragHeader(DependencyObject visual, TabItem tab)
+        {
+            for (DependencyObject parent = VisualTreeHelper.GetParent(visual); parent != null && parent != tab;
+                parent = VisualTreeHelper.GetParent(parent))
+                if (parent.GetType().FullName == DragHeaderType)
+                    return true;
+            return false;
+        }
+
         private sealed class GroupVisual
         {
             internal readonly TabFamily Family;
@@ -327,9 +358,9 @@ namespace RelatedTabs
             private readonly bool selected;
             private readonly TabAppearance appearance;
             private readonly Action schedule;
-            private PropertyInfo titleProperty;
-            private object previousTitle;
-            private bool templateApplied;
+            private ContentPresenter titlePresenter;
+            private DataTemplate previousTitle;
+            private DataTemplate compositeTitle;
             private ItemContainerGenerator generator;
             private bool refreshingHiddenTabs;
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
@@ -350,6 +381,8 @@ namespace RelatedTabs
             {
                 return representative == currentRepresentative && selected == isSelected
                     && Family.Name == family.Name && items.SequenceEqual(siblings)
+                    && titlePresenter != null && items[representative].IsAncestorOf(titlePresenter)
+                    && ReferenceEquals(titlePresenter.ContentTemplate, compositeTitle)
                     && Family.Tabs.Select(tab => tab.FileName).SequenceEqual(family.Tabs.Select(tab => tab.FileName));
             }
 
@@ -357,16 +390,17 @@ namespace RelatedTabs
             {
                 Tab anchor = Family.Tabs[representative];
                 TabItem visible = items[representative];
-                titleProperty = anchor.View.GetType().GetProperty("DocumentTabTitleTemplate");
-                if (titleProperty == null || !titleProperty.CanWrite)
+                titlePresenter = FindTitlePresenter(visible, anchor.View);
+                if (titlePresenter == null)
                     return false;
 
-                previousTitle = titleProperty.GetValue(anchor.View);
-                titleProperty.SetValue(anchor.View, CreateHeader(open, resolveLastFile));
-                templateApplied = true;
+                // The view's title template is also used by the tab list, previews, and other shell surfaces.
+                previousTitle = titlePresenter.ContentTemplate;
+                compositeTitle = CreateHeader(open, resolveLastFile);
+                titlePresenter.SetCurrentValue(ContentPresenter.ContentTemplateProperty, compositeTitle);
 
-                visible.UpdateLayout();
-                int count = VisualDescendants(visible).OfType<Button>().Count(button => ReferenceEquals(button.Tag, this));
+                titlePresenter.ApplyTemplate();
+                int count = VisualDescendants(titlePresenter).OfType<Button>().Count(button => ReferenceEquals(button.Tag, this));
                 if (count != items.Length)
                     return false;
 
@@ -418,10 +452,13 @@ namespace RelatedTabs
                 foreach (HiddenTab sibling in hidden)
                     sibling.Restore();
                 hidden.Clear();
-                if (templateApplied)
+                if (titlePresenter != null)
                 {
-                    templateApplied = false;
-                    titleProperty.SetValue(Family.Tabs[representative].View, previousTitle);
+                    if (ReferenceEquals(titlePresenter.ContentTemplate, compositeTitle))
+                        titlePresenter.SetCurrentValue(ContentPresenter.ContentTemplateProperty, previousTitle);
+                    titlePresenter = null;
+                    previousTitle = null;
+                    compositeTitle = null;
                 }
             }
 

@@ -2,9 +2,16 @@
   <UsingTask TaskName="GenerateFileManifest" AssemblyFile="$(SdkRoot)\Microsoft.VisualStudio.Sdk.BuildTasks.dll" />
   <UsingTask TaskName="VsixUtil" AssemblyFile="$(SdkRoot)\Microsoft.VisualStudio.Sdk.BuildTasks.17.0.dll" />
 
+  <PropertyGroup>
+    <RegistrationFile Condition="'$(RegistrationFile)' == ''">$(MSBuildThisFileDirectory)RelatedTabs.pkgdef</RegistrationFile>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageFile Include="$(MSBuildThisFileDirectory)RelatedTabs.dll;$(MSBuildThisFileDirectory)RelatedTabs.pkgdef;$(MSBuildThisFileDirectory)LICENSE">
+    <PackageFile Include="$(MSBuildThisFileDirectory)RelatedTabs.dll;$(MSBuildThisFileDirectory)LICENSE">
       <TargetPath>%(Filename)%(Extension)</TargetPath>
+    </PackageFile>
+    <PackageFile Include="$(RegistrationFile)">
+      <TargetPath>RelatedTabs.pkgdef</TargetPath>
     </PackageFile>
     <PackageFile Include="$(MSBuildThisFileDirectory)Languages\*.xml">
       <TargetPath>Languages\%(Filename)%(Extension)</TargetPath>

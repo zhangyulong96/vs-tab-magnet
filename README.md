@@ -10,6 +10,8 @@ Use `VSTabMagnet-VS2022.vsix` for Visual Studio 2022 x64. Close Visual Studio, r
 
 The Visual Studio 2026 preview has been withdrawn while we investigate a report of menu load errors and blank editors after installation.
 
+The Visual Studio 2026 compatibility trial uses the `TabMagnet2026Exp` experimental profile. The trial package activates only when `VS2026-Experiment.cmd` launches that profile. The trial is pending a runtime test on Visual Studio 2026.
+
 ## Settings
 
 Open **Tools → Options → Tab Magnet → Grouping**. The merge switch, rule editor, color table, and two spacing fields each have a draft preview. The English and Simplified Chinese language selector immediately updates the settings page labels.
@@ -40,6 +42,8 @@ Save any open files, exit Visual Studio 2026, and run `VS2026-Uninstall-Tab-Magn
 ## Build
 
 On Windows with Visual Studio 2022 installed, run `./Build.ps1`. It locates the installed C# compiler and SDK assemblies and produces `VSTabMagnet-VS2022.vsix` in `artifacts`. It downloads the pinned VSSDK build tools from NuGet on the first build. Use `-SdkRoot` to provide an extracted copy for offline builds, or `-VisualStudioPath` to select a particular VS 2022 installation.
+
+Use `-ExperimentalVS2026` to build the separate trial package. Keep `VS2026-Experiment.cmd` next to the resulting VSIX and a test document named `MagnetSample.h`. Launch the trial with the script. Pass `/uninstall` to remove the trial package from the experimental profile.
 
 The extension uses public VSSDK frame notifications and the native tab presentation implementation of the Visual Studio shell. Test compatibility in each IDE family after updating Visual Studio.
 

@@ -13,16 +13,22 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-[assembly: AssemblyVersion("0.2.4.0")]
-[assembly: AssemblyFileVersion("0.2.4.0")]
+[assembly: AssemblyVersion("0.2.5.0")]
+[assembly: AssemblyFileVersion("0.2.5.0")]
 
 namespace RelatedTabs
 {
-    [Guid("cc396934-a14b-4229-a6d5-85af01c64532")]
+    [Guid(RelatedTabsPackage.PackageId)]
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
     [ProvideOptionPage(typeof(MagnetOptions), "Tab Magnet", "Grouping", 0, 0, true)]
     public sealed class RelatedTabsPackage : AsyncPackage, IVsWindowFrameEvents
     {
+#if TABMAGNET_EXPERIMENT
+        internal const string PackageId = "bb290739-9295-4300-937f-94a948a2c54f";
+        private const string ExperimentalSuffix = "TabMagnet2026Exp";
+#else
+        internal const string PackageId = "cc396934-a14b-4229-a6d5-85af01c64532";
+#endif
         private const string LogSource = "Tab Magnet";
         private IVsUIShell shell;
         private IVsUIShell7 frameEvents;
@@ -39,12 +45,20 @@ namespace RelatedTabs
         protected override async Task InitializeAsync(
             CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
         {
-            object service = await GetServiceAsync(typeof(SVsUIShell));
+            object shellService = await GetServiceAsync(typeof(SVsShell));
             await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
-            shell = service as IVsUIShell;
-            frameEvents = service as IVsUIShell7;
-            if (shell == null || frameEvents == null)
+            if (!CanArrangeTabs(shellService as IVsShell))
                 return;
+
+            object uiService = await GetServiceAsync(typeof(SVsUIShell));
+            await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+            shell = uiService as IVsUIShell;
+            frameEvents = uiService as IVsUIShell7;
+            if (shell == null || frameEvents == null)
+            {
+                ActivityLog.LogWarning(LogSource, "The shell does not expose editor frame notifications.");
+                return;
+            }
 
             tabs = new ShellTabAdapter();
             presentation = new GroupedTabPresentation(Schedule);
@@ -57,6 +71,34 @@ namespace RelatedTabs
             subscription = frameEvents.AdviseWindowFrameEvents(this);
             ActivityLog.LogInformation(LogSource, "Listening for editor tabs.");
             Schedule();
+        }
+
+        private static bool CanArrangeTabs(IVsShell host)
+        {
+            if (host == null || ErrorHandler.Failed(host.GetProperty((int)__VSSPROPID5.VSSPROPID_ReleaseVersion,
+                out object value)) || !(value is string version))
+            {
+                ActivityLog.LogWarning(LogSource, "Could not determine the Visual Studio release version.");
+                return false;
+            }
+
+#if TABMAGNET_EXPERIMENT
+            if (version.StartsWith("18.", StringComparison.Ordinal)
+                && Environment.GetEnvironmentVariable("TABMAGNET_RUN_EXPERIMENT") == "1"
+                && ErrorHandler.Succeeded(host.GetProperty((int)__VSSPROPID.VSSPROPID_VirtualRegistryRoot,
+                    out object root)) && root is string profile
+                && profile.EndsWith(ExperimentalSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                ActivityLog.LogInformation(LogSource, "Enabled the isolated Visual Studio " + version + " trial.");
+                return true;
+            }
+#else
+            if (version.StartsWith("17.", StringComparison.Ordinal))
+                return true;
+#endif
+
+            ActivityLog.LogInformation(LogSource, "Tab layout is disabled in this Visual Studio " + version + " profile.");
+            return false;
         }
 
         protected override void Dispose(bool disposing)

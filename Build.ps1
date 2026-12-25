@@ -1,7 +1,8 @@
 param(
     [string]$VisualStudioPath,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'artifacts'),
-    [string]$SdkRoot
+    [string]$SdkRoot,
+    [switch]$ExperimentalVS2026
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,6 +41,7 @@ foreach ($dependency in @($compiler, "$compiler.config", $msbuild) + $references
 }
 
 $arguments = @('/nologo', '/target:library', '/optimize+', '/deterministic+', '/warnaserror', "/out:$dll")
+if ($ExperimentalVS2026) { $arguments += '/define:TABMAGNET_EXPERIMENT' }
 $arguments += $references | ForEach-Object { "/reference:$_" }
 $arguments += Join-Path $PSScriptRoot 'RelatedTabsPackage.cs'
 $arguments += Join-Path $PSScriptRoot 'TabRules.cs'
@@ -73,13 +75,27 @@ if (!$SdkRoot) {
 $SdkRoot = (Resolve-Path -LiteralPath $SdkRoot).Path
 
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'extension.template.vsixmanifest') -Raw
-$sourceManifest = Join-Path $buildDirectory 'VS2022.vsixmanifest'
-[IO.File]::WriteAllText($sourceManifest, $manifest.Replace('@VersionRange@', '[17.0,18.0)'))
-$destination = Join-Path $outputPath 'VSTabMagnet-VS2022.vsix'
-$fileManifest = Join-Path $buildDirectory 'VS2022.files.xml'
+$registration = Join-Path $PSScriptRoot 'RelatedTabs.pkgdef'
+$target = 'VS2022'
+$versionRange = '[17.0,18.0)'
+if ($ExperimentalVS2026) {
+    $target = 'VS2026-Experiment'
+    $versionRange = '[18.0,19.0)'
+    $releaseId = 'cc396934-a14b-4229-a6d5-85af01c64532'
+    $experimentId = 'bb290739-9295-4300-937f-94a948a2c54f'
+    $manifest = $manifest.Replace("VSTabMagnet.$releaseId", "VSTabMagnet.Experimental.2026.$experimentId")
+    $manifest = $manifest.Replace('<DisplayName>Tab Magnet</DisplayName>', '<DisplayName>Tab Magnet (VS 2026 experiment)</DisplayName>')
+    $pkgdef = (Get-Content -LiteralPath $registration -Raw).Replace($releaseId, $experimentId)
+    $registration = Join-Path $buildDirectory 'VS2026-Experiment.pkgdef'
+    [IO.File]::WriteAllText($registration, $pkgdef)
+}
+$sourceManifest = Join-Path $buildDirectory "$target.vsixmanifest"
+[IO.File]::WriteAllText($sourceManifest, $manifest.Replace('@VersionRange@', $versionRange))
+$destination = Join-Path $outputPath "VSTabMagnet-$target.vsix"
+$fileManifest = Join-Path $buildDirectory "$target.files.xml"
 $project = Join-Path $PSScriptRoot 'Package.proj'
-& $msbuild $project /nologo /verbosity:minimal "/p:SdkRoot=$SdkRoot" "/p:SourceManifest=$sourceManifest" "/p:FileManifest=$fileManifest" "/p:TargetVsix=$destination"
+& $msbuild $project /nologo /verbosity:minimal "/p:SdkRoot=$SdkRoot" "/p:SourceManifest=$sourceManifest" "/p:FileManifest=$fileManifest" "/p:TargetVsix=$destination" "/p:RegistrationFile=$registration"
 if ($LASTEXITCODE -ne 0) {
-    throw "VSIX packaging for Visual Studio 2022 failed with exit code $LASTEXITCODE."
+    throw "VSIX packaging for $target failed with exit code $LASTEXITCODE."
 }
 Get-Item -LiteralPath $destination
