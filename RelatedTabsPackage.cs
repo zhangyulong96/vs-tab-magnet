@@ -1,0 +1,345 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using Microsoft.VisualStudio;
+using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
+
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
+
+namespace RelatedTabs
+{
+    [Guid("cc396934-a14b-4229-a6d5-85af01c64532")]
+    [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
+    [ProvideOptionPage(typeof(MagnetOptions), "Tab Magnet", "Grouping", 0, 0, true)]
+    public sealed class RelatedTabsPackage : AsyncPackage, IVsWindowFrameEvents
+    {
+        private const string LogSource = "Tab Magnet";
+        private IVsUIShell shell;
+        private IVsUIShell7 frameEvents;
+        private uint subscription;
+        private DispatcherTimer timer;
+        private ShellTabAdapter tabs;
+        private MagnetOptions options;
+        private GroupedTabPresentation presentation;
+        private TabRules rules;
+        private TabAppearance appearance;
+        private bool arranging;
+        private bool loggedError;
+
+        protected override async Task InitializeAsync(
+            CancellationToken cancellationToken, IProgress<ServiceProgressData> progress)
+        {
+            object service = await GetServiceAsync(typeof(SVsUIShell));
+            await JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+            shell = service as IVsUIShell;
+            frameEvents = service as IVsUIShell7;
+            if (shell == null || frameEvents == null)
+                return;
+
+            tabs = new ShellTabAdapter();
+            presentation = new GroupedTabPresentation();
+            options = (MagnetOptions)GetDialogPage(typeof(MagnetOptions));
+            LoadRules();
+            options.Changed += OptionsChanged;
+            timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle);
+            timer.Interval = TimeSpan.FromMilliseconds(140);
+            timer.Tick += ArrangeOpenTabs;
+            subscription = frameEvents.AdviseWindowFrameEvents(this);
+            ActivityLog.LogInformation(LogSource, "Listening for editor tabs.");
+            Schedule();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && timer != null)
+            {
+                timer.Stop();
+                timer.Tick -= ArrangeOpenTabs;
+                timer = null;
+                options.Changed -= OptionsChanged;
+                if (System.Windows.Application.Current?.Dispatcher.CheckAccess() == true
+                    && !System.Windows.Application.Current.Dispatcher.HasShutdownStarted)
+                    presentation.Reset();
+                if (subscription != 0)
+                {
+                    try
+                    {
+                        frameEvents.UnadviseWindowFrameEvents(subscription);
+                    }
+                    catch (COMException)
+                    {
+                        // The Visual Studio shell can already be shutting down.
+                    }
+                }
+            }
+            base.Dispose(disposing);
+        }
+
+        void IVsWindowFrameEvents.OnFrameCreated(IVsWindowFrame frame)
+        {
+            ScheduleIfFile(frame);
+        }
+
+        void IVsWindowFrameEvents.OnFrameDestroyed(IVsWindowFrame frame)
+        {
+            Schedule();
+        }
+
+        void IVsWindowFrameEvents.OnFrameIsVisibleChanged(IVsWindowFrame frame, bool visible)
+        {
+            if (visible)
+                ScheduleIfFile(frame);
+        }
+
+        void IVsWindowFrameEvents.OnFrameIsOnScreenChanged(IVsWindowFrame frame, bool onScreen)
+        {
+        }
+
+        void IVsWindowFrameEvents.OnActiveFrameChanged(IVsWindowFrame oldFrame, IVsWindowFrame newFrame)
+        {
+            ScheduleIfFile(newFrame);
+        }
+
+        private void ScheduleIfFile(IVsWindowFrame frame)
+        {
+            DispatcherTimer currentTimer = timer;
+            if (currentTimer == null)
+                return;
+            if (!currentTimer.Dispatcher.CheckAccess())
+            {
+                currentTimer.Dispatcher.BeginInvoke(new Action(() => ScheduleIfFile(frame)));
+                return;
+            }
+            // The shell can publish the frame before its document path is initialized.
+            if (frame != null)
+                Schedule();
+        }
+
+        private void Schedule()
+        {
+            DispatcherTimer currentTimer = timer;
+            if (currentTimer == null)
+                return;
+            if (!currentTimer.Dispatcher.CheckAccess())
+            {
+                currentTimer.Dispatcher.BeginInvoke(new Action(Schedule));
+                return;
+            }
+            if (!arranging && !currentTimer.IsEnabled)
+                currentTimer.Start();
+        }
+
+        private void ArrangeOpenTabs(object sender, EventArgs args)
+        {
+            timer.Stop();
+            arranging = true;
+            try
+            {
+                if (!options.Enabled)
+                {
+                    presentation.Reset();
+                    return;
+                }
+                List<TabFamily> families = rules.FindGroups(ReadOpenTabs()).ToList();
+                foreach (TabFamily family in families)
+                {
+                    for (int index = 1; index < family.Tabs.Count; index++)
+                    {
+                        Tab previous = family.Tabs[index - 1];
+                        Tab current = family.Tabs[index];
+                        tabs.PlaceAfter(current.View, previous.View, previous.Group);
+                    }
+                }
+                presentation.Render(families, appearance);
+            }
+            catch (Exception error) when (!(error is OutOfMemoryException || error is StackOverflowException
+                || error is AccessViolationException || error is ThreadAbortException))
+            {
+                presentation.Reset();
+                if (!loggedError)
+                {
+                    loggedError = true;
+                    ActivityLog.LogWarning(LogSource, error.GetType().Name + ": " + error.GetBaseException().Message);
+                }
+            }
+            finally
+            {
+                arranging = false;
+            }
+        }
+
+        private void OptionsChanged(object sender, EventArgs e)
+        {
+            LoadRules();
+            presentation.Reset();
+            Schedule();
+        }
+
+        private void LoadRules()
+        {
+            try { rules = new TabRules(options.SuffixRules); }
+            catch (FormatException) { rules = new TabRules(TabRules.DefaultText); }
+            try { appearance = new TabAppearance(options.NameSpacing, options.SuffixSpacing, options.SuffixColors); }
+            catch (FormatException) { appearance = new TabAppearance(4, 2, string.Empty); }
+        }
+
+        private List<Tab> ReadOpenTabs()
+        {
+            List<Tab> result = new List<Tab>();
+            IEnumWindowFrames frames;
+            if (ErrorHandler.Failed(shell.GetDocumentWindowEnum(out frames)) || frames == null)
+                return result;
+
+            IVsWindowFrame[] next = new IVsWindowFrame[1];
+            uint fetched;
+            while (frames.Next(1, next, out fetched) == VSConstants.S_OK && fetched == 1)
+            {
+                IVsWindowFrame frame = next[0];
+                string path = GetDocumentPath(frame);
+                if (path == null)
+                    continue;
+
+                object view;
+                object group;
+                if (!tabs.TryGetRegularTab(frame, out view, out group))
+                    continue;
+
+                object project;
+                if (ErrorHandler.Failed(frame.GetProperty((int)__VSFPROPID.VSFPROPID_Hierarchy, out project)))
+                    project = null;
+                result.Add(new Tab(path, group, view, project, frame));
+            }
+            return result;
+        }
+
+        private static string GetDocumentPath(IVsWindowFrame frame)
+        {
+            object moniker;
+            if (frame == null || ErrorHandler.Failed(frame.GetProperty((int)__VSFPROPID.VSFPROPID_pszMkDocument, out moniker)))
+                return null;
+            string path = moniker as string;
+            return !string.IsNullOrEmpty(path) && Path.IsPathRooted(path) ? path : null;
+        }
+
+    }
+
+    internal sealed class Tab
+    {
+        internal readonly string Directory;
+        internal readonly string FileName;
+        internal readonly object Group;
+        internal readonly object View;
+        internal readonly object Project;
+        internal readonly IVsWindowFrame Frame;
+
+        internal Tab(string path, object group, object view, object project, IVsWindowFrame frame)
+        {
+            Directory = Path.GetDirectoryName(path);
+            FileName = Path.GetFileName(path);
+            Group = group;
+            View = view;
+            Project = project;
+            Frame = frame;
+        }
+
+    }
+
+    // The public VSSDK exposes frame notifications and enumeration. The native
+    // document group's reorder operation is an implementation detail of the VS shell.
+    // Keep that dependency here so the package can safely skip an unfamiliar shell.
+    internal sealed class ShellTabAdapter
+    {
+        private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        private const string DocumentGroupName = "Microsoft.VisualStudio.PlatformUI.Shell.DocumentGroup";
+        private Type frameType;
+        private PropertyInfo frameView;
+        private PropertyInfo frameGroup;
+        private PropertyInfo children;
+        private PropertyInfo previewView;
+        private PropertyInfo isPinned;
+        private PropertyInfo isVisible;
+        private MethodInfo canMove;
+        private MethodInfo move;
+
+        internal bool TryGetRegularTab(IVsWindowFrame frame, out object view, out object group)
+        {
+            view = null;
+            group = null;
+            Type type = frame.GetType();
+            if (frameType != type)
+                Bind(type);
+            if (frameView == null || frameGroup == null || move == null || canMove == null
+                || children == null || previewView == null || isPinned == null || isVisible == null)
+                return false;
+
+            view = frameView.GetValue(frame);
+            group = frameGroup.GetValue(frame);
+            return view != null && group != null && !ReferenceEquals(previewView.GetValue(group), view)
+                && !(bool)isPinned.GetValue(view) && (bool)isVisible.GetValue(view);
+        }
+
+        internal bool PlaceAfter(object sourceView, object headerView, object group)
+        {
+            int sourceIndex = -1;
+            int headerIndex = -1;
+            int index = 0;
+            foreach (object child in (IEnumerable)children.GetValue(group))
+            {
+                if (ReferenceEquals(child, sourceView))
+                    sourceIndex = index;
+                if (ReferenceEquals(child, headerView))
+                    headerIndex = index;
+                index++;
+            }
+
+            if (sourceIndex < 0 || headerIndex < 0 || sourceIndex == headerIndex + 1)
+                return false;
+
+            int destination = sourceIndex < headerIndex ? headerIndex : headerIndex + 1;
+            object[] positions = { sourceIndex, destination };
+            if (!(bool)canMove.Invoke(group, positions))
+                return false;
+
+            move.Invoke(group, positions);
+            object previous = null;
+            foreach (object child in (IEnumerable)children.GetValue(group))
+            {
+                if (ReferenceEquals(child, sourceView))
+                    return ReferenceEquals(previous, headerView);
+                previous = child;
+            }
+            return false;
+        }
+
+        private void Bind(Type type)
+        {
+            frameType = type;
+            frameView = type.GetProperty("FrameView", Members);
+            frameGroup = type.GetProperty("DocumentGroup", Members);
+            Type groupType = frameGroup == null ? null : frameGroup.PropertyType;
+            Type viewType = frameView == null ? null : frameView.PropertyType;
+            if (groupType == null || groupType.FullName != DocumentGroupName || viewType == null)
+            {
+                move = null;
+                return;
+            }
+
+            children = groupType.GetProperty("Children", Members);
+            previewView = groupType.GetProperty("PreviewView", Members);
+            isPinned = viewType.GetProperty("IsPinned", Members);
+            isVisible = viewType.GetProperty("IsVisible", Members);
+            Type[] indexParameters = { typeof(int), typeof(int) };
+            canMove = groupType.GetMethod("CanMoveTab", Members, null, indexParameters, null);
+            move = groupType.GetMethod("MoveChild", Members, null, indexParameters, null);
+        }
+    }
+}

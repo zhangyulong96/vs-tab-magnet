@@ -1,0 +1,20 @@
+<Project DefaultTargets="Pack">
+  <UsingTask TaskName="GenerateFileManifest" AssemblyFile="$(SdkRoot)\Microsoft.VisualStudio.Sdk.BuildTasks.dll" />
+  <UsingTask TaskName="VsixUtil" AssemblyFile="$(SdkRoot)\Microsoft.VisualStudio.Sdk.BuildTasks.17.0.dll" />
+
+  <ItemGroup>
+    <PackageFile Include="$(MSBuildThisFileDirectory)RelatedTabs.dll;$(MSBuildThisFileDirectory)RelatedTabs.pkgdef;$(MSBuildThisFileDirectory)LICENSE">
+      <TargetPath>%(Filename)%(Extension)</TargetPath>
+    </PackageFile>
+    <PackageFile Include="$(MSBuildThisFileDirectory)Languages\*.xml">
+      <TargetPath>Languages\%(Filename)%(Extension)</TargetPath>
+    </PackageFile>
+  </ItemGroup>
+
+  <Target Name="Pack">
+    <GenerateFileManifest FileItems="@(PackageFile)" FileManifest="$(FileManifest)" />
+    <VsixUtil ToolPath="$(SdkRoot)\bin" Command="package" SourceManifest="$(SourceManifest)" ZipPackage="$(TargetVsix)"
+              FilesManifest="$(FileManifest)" CompressionLevel="Normal" Is64BitBuild="true"
+              SetupProductArch="amd64" VsixSchemaPath="$(SdkRoot)\schemas" />
+  </Target>
+</Project>

@@ -1,0 +1,30 @@
+[$RootKey$\Packages\{cc396934-a14b-4229-a6d5-85af01c64532}]
+@="Tab Magnet"
+"InprocServer32"="$WinDir$\system32\mscoree.dll"
+"Class"="RelatedTabs.RelatedTabsPackage"
+"CodeBase"="$PackageFolder$\RelatedTabs.dll"
+"AllowsBackgroundLoad"=dword:00000001
+
+[$RootKey$\AutoLoadPackages\{ADFC4E64-0397-11D1-9F4E-00A0C911004F}]
+"{cc396934-a14b-4229-a6d5-85af01c64532}"=dword:00000002
+
+[$RootKey$\AutoLoadPackages\{F1536EF8-92EC-443C-9ED7-FDADF150DA82}]
+"{cc396934-a14b-4229-a6d5-85af01c64532}"=dword:00000002
+
+[$RootKey$\ToolsOptionsPages\Tab Magnet]
+@="Tab Magnet"
+"Package"="{cc396934-a14b-4229-a6d5-85af01c64532}"
+
+[$RootKey$\ToolsOptionsPages\Tab Magnet\Grouping]
+@="Grouping"
+"Package"="{cc396934-a14b-4229-a6d5-85af01c64532}"
+"Page"="{37ad02ba-fde5-468f-88a9-4d098448a019}"
+"IsInUnifiedSettings"=dword:00000000
+
+[$RootKey$\AutomationProperties\Tab Magnet]
+"Package"="{cc396934-a14b-4229-a6d5-85af01c64532}"
+
+[$RootKey$\AutomationProperties\Tab Magnet\Grouping]
+@="Grouping"
+"Package"="{cc396934-a14b-4229-a6d5-85af01c64532}"
+"Name"="Tab Magnet.Grouping"

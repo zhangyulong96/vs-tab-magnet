@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+  <Metadata>
+    <Identity Id="VSTabMagnet.cc396934-a14b-4229-a6d5-85af01c64532" Version="0.2.0" Language="en-US" Publisher="VS Tab Magnet contributors" />
+    <DisplayName>Tab Magnet</DisplayName>
+    <Description xml:space="preserve">Combines related open documents into one editor tab with clickable file suffixes.</Description>
+    <License>LICENSE</License>
+    <Tags>tabs,editor,grouping</Tags>
+  </Metadata>
+  <Installation>
+    <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="@VersionRange@"><ProductArchitecture>amd64</ProductArchitecture></InstallationTarget>
+    <InstallationTarget Id="Microsoft.VisualStudio.Pro" Version="@VersionRange@"><ProductArchitecture>amd64</ProductArchitecture></InstallationTarget>
+    <InstallationTarget Id="Microsoft.VisualStudio.Enterprise" Version="@VersionRange@"><ProductArchitecture>amd64</ProductArchitecture></InstallationTarget>
+  </Installation>
+  <Prerequisites>
+    <Prerequisite Id="Microsoft.VisualStudio.Component.CoreEditor" Version="@VersionRange@" DisplayName="Visual Studio core editor" />
+  </Prerequisites>
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.VsPackage" Path="RelatedTabs.pkgdef" />
+  </Assets>
+</PackageManifest>

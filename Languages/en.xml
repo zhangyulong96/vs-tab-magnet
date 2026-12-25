@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<language code="en" name="English">
+  <text key="Settings.Language">Display language</text>
+  <text key="Settings.Enabled">Merge related editor tabs</text>
+  <text key="Settings.Rules">Enter related suffixes on one line in the order they should appear. Example: .h .hpp .cpp</text>
+  <text key="Settings.RestoreRules">Restore default rules</text>
+  <text key="Settings.Colors">Suffix colors, one per line. Example: .cpp #47B4E8. Unlisted suffixes follow the VS theme.</text>
+  <text key="Settings.NameGap">Filename to first suffix</text>
+  <text key="Settings.SuffixGap">Between suffixes</text>
+  <text key="Settings.Validation.Rules">Enter at least two different suffixes per rule, separated by spaces.</text>
+  <text key="Settings.Validation.Spacing">Enter a number from 0 to 48 in each spacing field.</text>
+  <text key="Settings.Validation.Colors">Enter one color per suffix in the format .cpp #RRGGBB.</text>
+</language>

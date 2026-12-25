@@ -1,0 +1,6 @@
+/.vs/
+/artifacts/
+/obj/
+*.dll
+*.pdb
+*.vsix
