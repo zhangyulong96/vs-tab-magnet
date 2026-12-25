@@ -13,8 +13,8 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-[assembly: AssemblyVersion("0.2.6.0")]
-[assembly: AssemblyFileVersion("0.2.6.0")]
+[assembly: AssemblyVersion("0.2.7.0")]
+[assembly: AssemblyFileVersion("0.2.7.0")]
 
 namespace RelatedTabs
 {
@@ -61,7 +61,7 @@ namespace RelatedTabs
             }
 
             tabs = new ShellTabAdapter();
-            presentation = new GroupedTabPresentation(Schedule);
+            presentation = new GroupedTabPresentation(Schedule, () => ArrangeTabs(true));
             options = (MagnetOptions)GetDialogPage(typeof(MagnetOptions));
             LoadRules();
             options.Changed += OptionsChanged;
@@ -199,8 +199,13 @@ namespace RelatedTabs
 
         private void ArrangeOpenTabs(object sender, EventArgs args)
         {
+            ArrangeTabs(false);
+        }
+
+        private void ArrangeTabs(bool editorActivated)
+        {
             // Let the document well finish native tab dragging before laying out related tabs.
-            if (Mouse.LeftButton == MouseButtonState.Pressed)
+            if (!editorActivated && Mouse.LeftButton == MouseButtonState.Pressed)
                 return;
 
             timer.Stop();

@@ -29,10 +29,12 @@ namespace RelatedTabs
         private bool discoveryReported;
         private TitlePress titlePress;
         private readonly Action schedule;
+        private readonly Action refresh;
 
-        internal GroupedTabPresentation(Action schedule)
+        internal GroupedTabPresentation(Action schedule, Action refresh = null)
         {
             this.schedule = schedule;
+            this.refresh = refresh ?? schedule;
         }
 
         internal void Render(IEnumerable<TabFamily> families, TabAppearance appearance, ShellTabAdapter nativeTabs)
@@ -243,9 +245,10 @@ namespace RelatedTabs
 
         private void OpenTab(Tab tab)
         {
-            // Restore the native tab before the shell activates its editor. A zero-width
-            // selected tab can make the document well lay out the editor as hidden.
-            Reset();
+            // Transfer the composite header to the target tab before activating its editor.
+            // The shell must see the target at its full width when laying out the document.
+            RememberActiveFrame(tab.Frame);
+            refresh();
             try
             {
                 int result = tab.Frame.Show();
@@ -261,7 +264,7 @@ namespace RelatedTabs
             }
             finally
             {
-                schedule();
+                refresh();
             }
             ActivityLog.LogWarning("Tab Magnet", "Visual Studio could not activate the selected editor.");
         }
