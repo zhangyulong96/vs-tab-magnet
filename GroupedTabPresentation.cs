@@ -255,7 +255,12 @@ namespace RelatedTabs
 
         private int FindRepresentative(TabFamily family, int selected)
         {
-            int representative = selected < 0 ? 0 : selected;
+            if (selected >= 0)
+            {
+                RememberActiveFrame(family.Tabs[selected].Frame);
+                return selected;
+            }
+            int representative = 0;
             long highestOrder = 0;
             for (int index = 0; index < family.Tabs.Count; index++)
             {
@@ -267,8 +272,6 @@ namespace RelatedTabs
                     representative = index;
                 }
             }
-            if (highestOrder == 0 && selected >= 0)
-                RememberActiveFrame(family.Tabs[selected].Frame);
             return representative;
         }
 
@@ -686,6 +689,13 @@ namespace RelatedTabs
                 if (item.DataContext != null && !ReferenceEquals(item.DataContext, View))
                 {
                     Restore();
+                    return;
+                }
+                if (item.IsSelected)
+                {
+                    TabItem selectedContainer = item;
+                    Restore();
+                    Capture(selectedContainer);
                     return;
                 }
                 bool layoutChanged = false;
