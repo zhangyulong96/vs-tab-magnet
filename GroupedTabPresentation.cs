@@ -3,10 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Media;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
@@ -20,6 +17,12 @@ namespace RelatedTabs
         private readonly HashSet<string> reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool templateUnavailableReported;
         private bool discoveryReported;
+        private readonly Action schedule;
+
+        internal GroupedTabPresentation(Action schedule)
+        {
+            this.schedule = schedule;
+        }
 
         internal void Render(IEnumerable<TabFamily> families, TabAppearance appearance)
         {
@@ -46,7 +49,7 @@ namespace RelatedTabs
                 int selected = Array.FindIndex(siblings, item => item.IsSelected);
                 int representative = selected < 0 ? 0 : selected;
                 GroupVisual existing = applied.FirstOrDefault(group => group.Matches(family, siblings, representative));
-                next.Add(existing ?? new GroupVisual(family, siblings, representative, appearance));
+                next.Add(existing ?? new GroupVisual(family, siblings, representative, appearance, schedule));
             }
 
             foreach (GroupVisual previous in applied)
@@ -57,7 +60,10 @@ namespace RelatedTabs
             foreach (GroupVisual group in next)
             {
                 if (applied.Contains(group))
+                {
+                    group.RefreshHiddenTabs();
                     continue;
+                }
                 try
                 {
                     if (!group.Apply(OpenTab))
@@ -143,17 +149,20 @@ namespace RelatedTabs
             private readonly TabItem[] items;
             private readonly int representative;
             private readonly TabAppearance appearance;
+            private readonly Action schedule;
             private PropertyInfo titleProperty;
             private object previousTitle;
             private bool templateApplied;
-            private readonly Dictionary<TabItem, Visibility> hidden = new Dictionary<TabItem, Visibility>();
+            private readonly List<HiddenTab> hidden = new List<HiddenTab>();
 
-            internal GroupVisual(TabFamily family, TabItem[] items, int representative, TabAppearance appearance)
+            internal GroupVisual(TabFamily family, TabItem[] items, int representative, TabAppearance appearance,
+                Action schedule)
             {
                 Family = family;
                 this.items = items;
                 this.representative = representative;
                 this.appearance = appearance;
+                this.schedule = schedule;
             }
 
             internal bool Matches(TabFamily family, TabItem[] siblings, int selected)
@@ -183,17 +192,26 @@ namespace RelatedTabs
                 {
                     if (index == representative)
                         continue;
-                    TabItem sibling = items[index];
-                    hidden.Add(sibling, sibling.Visibility);
-                    sibling.SetCurrentValue(UIElement.VisibilityProperty, Visibility.Collapsed);
+                    hidden.Add(new HiddenTab(items[index]));
                 }
-                return hidden.Keys.All(sibling => sibling.Visibility == Visibility.Collapsed);
+                RefreshHiddenTabs();
+                foreach (TabItem item in items)
+                    item.Unloaded += OnContainerUnloaded;
+                return true;
+            }
+
+            internal void RefreshHiddenTabs()
+            {
+                foreach (HiddenTab sibling in hidden)
+                    sibling.Hide();
             }
 
             internal void Restore()
             {
-                foreach (KeyValuePair<TabItem, Visibility> sibling in hidden)
-                    sibling.Key.SetCurrentValue(UIElement.VisibilityProperty, sibling.Value);
+                foreach (TabItem item in items)
+                    item.Unloaded -= OnContainerUnloaded;
+                foreach (HiddenTab sibling in hidden)
+                    sibling.Restore();
                 hidden.Clear();
                 if (templateApplied)
                 {
@@ -202,64 +220,57 @@ namespace RelatedTabs
                 }
             }
 
+            private void OnContainerUnloaded(object sender, RoutedEventArgs args) => schedule();
+
             private DataTemplate CreateHeader(Action<Tab> open)
             {
-                FrameworkElementFactory row = new FrameworkElementFactory(typeof(StackPanel));
-                row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
-                row.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-                FrameworkElementFactory name = new FrameworkElementFactory(typeof(TextBlock));
-                name.SetValue(TextBlock.TextProperty, Family.Name);
-                name.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, appearance.NameGap, 0));
-                name.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-                row.AppendChild(name);
+                List<HeaderButton> buttons = Family.Tabs.Select(tab =>
+                    new HeaderButton(Family.SuffixOf(tab), tab.FileName, () => open(tab))).ToList();
+                return TabHeaderTemplate.Create(Family.Name, buttons, representative, appearance, this,
+                    items[representative].IsSelected);
+            }
+        }
 
-                for (int index = 0; index < Family.Tabs.Count; index++)
-                {
-                    Tab tab = Family.Tabs[index];
-                    string suffix = Family.SuffixOf(tab);
-                    FrameworkElementFactory button = new FrameworkElementFactory(typeof(Button));
-                    button.SetValue(FrameworkElement.TagProperty, this);
-                    button.SetValue(AutomationProperties.NameProperty, "Open " + tab.FileName);
-                    button.SetValue(ContentControl.ContentProperty, suffix);
-                    button.SetValue(FrameworkElement.ToolTipProperty, tab.FileName);
-                    button.SetValue(Control.TemplateProperty, CreateButtonTemplate());
-                    if (index > 0)
-                        button.SetValue(FrameworkElement.MarginProperty, new Thickness(appearance.SuffixGap, 0, 0, 0));
-                    Brush color;
-                    if (appearance.Colors.TryGetValue(suffix, out color))
-                        button.SetValue(Control.ForegroundProperty, color);
-                    else
-                        button.SetBinding(Control.ForegroundProperty, new Binding("Foreground")
-                    {
-                        RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(TabItem), 1)
-                    });
-                    if (ReferenceEquals(tab, Family.Tabs[representative]))
-                        button.SetValue(Control.FontWeightProperty, FontWeights.Bold);
-                    button.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((sender, args) =>
-                    {
-                        args.Handled = true;
-                        open(tab);
-                    }));
-                    row.AppendChild(button);
-                }
-                return new DataTemplate { VisualTree = row };
+        private sealed class HiddenTab
+        {
+            // The native panel can reset Visibility when recomputing tab overflow.
+            // Suppress drawing and its layout slot independently of that state.
+            private static readonly KeyValuePair<DependencyProperty, object>[] Overrides =
+            {
+                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MinWidthProperty, 0.0),
+                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MinHeightProperty, 0.0),
+                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MaxWidthProperty, 0.0),
+                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MaxHeightProperty, 0.0),
+                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MarginProperty, new Thickness(0)),
+                new KeyValuePair<DependencyProperty, object>(UIElement.OpacityProperty, 0.0),
+                new KeyValuePair<DependencyProperty, object>(UIElement.IsHitTestVisibleProperty, false),
+                new KeyValuePair<DependencyProperty, object>(Control.IsTabStopProperty, false)
+            };
+
+            private readonly TabItem item;
+            private readonly object[] originals;
+
+            internal HiddenTab(TabItem item)
+            {
+                this.item = item;
+                originals = Overrides.Select(entry => item.GetValue(entry.Key)).ToArray();
             }
 
-            private static ControlTemplate CreateButtonTemplate()
+            internal void Hide()
             {
-                FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "MagnetButtonBorder");
-                border.SetValue(Border.CornerRadiusProperty, new CornerRadius(2));
-                border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
-                border.SetValue(Border.PaddingProperty, new Thickness(3, 0, 3, 0));
-                FrameworkElementFactory content = new FrameworkElementFactory(typeof(ContentPresenter));
-                content.SetValue(ContentPresenter.ContentSourceProperty, "Content");
-                border.AppendChild(content);
-                ControlTemplate template = new ControlTemplate(typeof(Button)) { VisualTree = border };
-                Trigger hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-                hover.Setters.Add(new Setter(Border.BackgroundProperty,
-                    new SolidColorBrush(Color.FromArgb(54, 128, 128, 128)), "MagnetButtonBorder"));
-                template.Triggers.Add(hover);
-                return template;
+                foreach (KeyValuePair<DependencyProperty, object> entry in Overrides)
+                    if (!Equals(item.GetValue(entry.Key), entry.Value))
+                        item.SetCurrentValue(entry.Key, entry.Value);
+            }
+
+            internal void Restore()
+            {
+                for (int index = Overrides.Length - 1; index >= 0; index--)
+                {
+                    KeyValuePair<DependencyProperty, object> entry = Overrides[index];
+                    if (Equals(item.GetValue(entry.Key), entry.Value))
+                        item.SetCurrentValue(entry.Key, originals[index]);
+                }
             }
         }
     }

@@ -4,10 +4,15 @@
   <text key="Settings.Enabled">合并相关编辑器选项卡</text>
   <text key="Settings.Rules">每行一组后缀，按希望显示的顺序排列，用空格分隔。例如：.h .hpp .cpp</text>
   <text key="Settings.RestoreRules">恢复默认分组规则</text>
-  <text key="Settings.Colors">每行设置一种后缀颜色。例如：.cpp #47B4E8。未设置颜色的后缀跟随 VS 主题。</text>
+  <text key="Settings.Colors">点击色块选择颜色。重置后跟随 Visual Studio 主题。</text>
+  <text key="Settings.Colors.Object">文件后缀</text>
+  <text key="Settings.Colors.Color">颜色</text>
+  <text key="Settings.Colors.Theme">跟随主题</text>
+  <text key="Settings.Colors.Reset">重置</text>
   <text key="Settings.NameGap">文件名到首个后缀的间距</text>
   <text key="Settings.SuffixGap">后缀之间的间距</text>
   <text key="Settings.Validation.Rules">每条规则至少要有两个不同的后缀，用空格分隔。</text>
   <text key="Settings.Validation.Spacing">每个间距都需要填写 0 到 48 之间的数值。</text>
-  <text key="Settings.Validation.Colors">每行设置一种后缀颜色，格式为 .cpp #RRGGBB。</text>
+  <text key="Settings.Preview">预览</text>
+  <text key="Settings.Preview.NoRules">当前没有分组规则。</text>
 </language>

@@ -47,6 +47,9 @@ $arguments += Join-Path $PSScriptRoot 'GroupedTabPresentation.cs'
 $arguments += Join-Path $PSScriptRoot 'MagnetOptions.cs'
 $arguments += Join-Path $PSScriptRoot 'TabAppearance.cs'
 $arguments += Join-Path $PSScriptRoot 'LanguageResources.cs'
+$arguments += Join-Path $PSScriptRoot 'SuffixColorEditor.cs'
+$arguments += Join-Path $PSScriptRoot 'TabHeaderTemplate.cs'
+$arguments += Join-Path $PSScriptRoot 'SettingsPreview.cs'
 $englishResource = Join-Path $PSScriptRoot 'Languages\en.xml'
 $arguments += "/resource:$englishResource,TabMagnet.Languages.en.xml"
 & $compiler @arguments

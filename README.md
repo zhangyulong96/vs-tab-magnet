@@ -12,7 +12,7 @@ The Visual Studio 2026 package is a preview pending a runtime test on that versi
 
 ## Settings
 
-Open **Tools → Options → Tab Magnet → Grouping**. The page includes a switch to enable merging, editable file grouping rules, custom suffix colors, two independent spacing fields, and a language selector for English and Simplified Chinese.
+Open **Tools → Options → Tab Magnet → Grouping**. The merge switch, rule editor, color table, and two spacing fields each have a draft preview. The English and Simplified Chinese language selector immediately updates the settings page labels.
 
 Enter one family per line, in display order. The files must share the name before the matched suffix. Place more specific rules before general ones.
 
@@ -23,14 +23,9 @@ Enter one family per line, in display order. The files must share the name befor
 .component.ts .component.html .component.scss .component.spec.ts
 ```
 
-Enter one suffix color per line. Suffixes without a custom color inherit the Visual Studio theme.
+The color table shows the suffix in the left column and a color swatch in the right column. Click the swatch to open the color picker. Use **Reset** to make that suffix follow the Visual Studio theme again.
 
-```text
-.h #58A6FF
-.cpp #D29922
-```
-
-Both spacing fields use device-independent pixels. Changes apply to existing tabs when you accept the options. Groups are scoped to an editor pane. Pinned and preview tabs retain their native behavior. For files in different directories, the extension requires an unambiguous match within the same Visual Studio project.
+Both spacing fields use device-independent pixels. Confirm the settings to apply the draft to existing tabs. Groups are scoped to an editor pane. Pinned and preview editor tabs retain their native behavior. For files in different directories, the extension requires an unambiguous match within the same Visual Studio project.
 
 ## Add a translation
 
