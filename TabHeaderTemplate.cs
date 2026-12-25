@@ -52,7 +52,7 @@ namespace RelatedTabs
             };
             title.SetResourceReference(TextBlock.ForegroundProperty, layout.ForegroundKey);
             if (layout.OpenTitle != null)
-                title.SetValue(NavigationProperty, new HeaderNavigation(layout.Marker, layout.OpenTitle));
+                title.SetValue(NavigationProperty, new HeaderNavigation(layout.Marker, layout.OpenTitle, allowDrag: true));
             header.Children.Add(title);
             for (int index = 0; index < layout.Suffixes.Count; index++)
             {
@@ -129,11 +129,13 @@ namespace RelatedTabs
     {
         internal readonly object Marker;
         internal readonly Func<Action> Resolve;
+        internal readonly bool AllowDrag;
 
-        internal HeaderNavigation(object marker, Func<Action> resolve)
+        internal HeaderNavigation(object marker, Func<Action> resolve, bool allowDrag = false)
         {
             Marker = marker;
             Resolve = resolve;
+            AllowDrag = allowDrag;
         }
     }
 

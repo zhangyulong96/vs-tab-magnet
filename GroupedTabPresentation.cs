@@ -25,6 +25,7 @@ namespace RelatedTabs
         private long activationOrder;
         private bool templateUnavailableReported;
         private bool discoveryReported;
+        private TitlePress titlePress;
         private readonly Action schedule;
 
         internal GroupedTabPresentation(Action schedule)
@@ -32,7 +33,7 @@ namespace RelatedTabs
             this.schedule = schedule;
         }
 
-        internal void Render(IEnumerable<TabFamily> families, TabAppearance appearance)
+        internal void Render(IEnumerable<TabFamily> families, TabAppearance appearance, ShellTabAdapter nativeTabs)
         {
             List<TabFamily> familyList = families.ToList();
             if (familyList.Count == 0)
@@ -47,6 +48,27 @@ namespace RelatedTabs
                 discoveryReported = true;
                 ActivityLog.LogInformation("Tab Magnet", "Native editor tab containers: " + items.Count);
             }
+
+            bool moved = false;
+            foreach (TabFamily family in familyList)
+            {
+                if (family.Tabs.Any(tab => !items.ContainsKey(tab.View)))
+                    continue;
+
+                int selected = family.Tabs.FindIndex(tab => items[tab.View].IsSelected);
+                Tab anchor = family.Tabs[FindRepresentative(family, selected)];
+                Tab previous = anchor;
+                foreach (Tab member in family.Tabs)
+                {
+                    if (ReferenceEquals(member, anchor))
+                        continue;
+                    moved |= nativeTabs.PlaceAfter(member.View, previous.View, anchor.Group);
+                    previous = member;
+                }
+            }
+            if (moved)
+                items = FindNativeTabs();
+
             List<GroupVisual> next = new List<GroupVisual>();
             foreach (TabFamily family in familyList)
             {
@@ -104,6 +126,7 @@ namespace RelatedTabs
             foreach (GroupVisual group in applied)
                 group.Restore();
             applied.Clear();
+            titlePress = null;
             UpdateInputRoots();
         }
 
@@ -113,10 +136,20 @@ namespace RelatedTabs
                 .Where(root => root != null));
             foreach (UIElement root in inputRoots)
                 if (!current.Contains(root))
+                {
                     root.RemoveHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(HandleHeaderPress));
+                    root.RemoveHandler(Mouse.PreviewMouseMoveEvent, new MouseEventHandler(HandleHeaderMove));
+                    root.RemoveHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler(HandleHeaderRelease));
+                }
             foreach (UIElement root in current)
                 if (!inputRoots.Contains(root))
+                {
                     root.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(HandleHeaderPress), true);
+                    root.AddHandler(Mouse.PreviewMouseMoveEvent, new MouseEventHandler(HandleHeaderMove), true);
+                    root.AddHandler(Mouse.PreviewMouseUpEvent, new MouseButtonEventHandler(HandleHeaderRelease), true);
+                }
+            if (titlePress != null && !current.Contains(titlePress.Root))
+                titlePress = null;
             inputRoots.Clear();
             inputRoots.UnionWith(current);
         }
@@ -126,6 +159,7 @@ namespace RelatedTabs
             if (args.ChangedButton != MouseButton.Left)
                 return;
 
+            titlePress = null;
             DependencyObject element = args.OriginalSource as DependencyObject;
             while (element != null)
             {
@@ -137,12 +171,39 @@ namespace RelatedTabs
 
                     // Capture the target before native tab selection can replace the header.
                     Action activate = navigation.Resolve();
+                    if (navigation.AllowDrag)
+                    {
+                        UIElement root = (UIElement)sender;
+                        titlePress = new TitlePress(root, args.GetPosition(root), activate);
+                        schedule();
+                        return;
+                    }
+
                     args.Handled = true;
                     element.Dispatcher.BeginInvoke(DispatcherPriority.Input, activate);
                     return;
                 }
                 element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
             }
+        }
+
+        private void HandleHeaderMove(object sender, MouseEventArgs args)
+        {
+            if (titlePress != null && (!ReferenceEquals(titlePress.Root, sender)
+                || titlePress.HasMoved(args.GetPosition(titlePress.Root))))
+                titlePress = null;
+        }
+
+        private void HandleHeaderRelease(object sender, MouseButtonEventArgs args)
+        {
+            if (args.ChangedButton != MouseButton.Left)
+                return;
+
+            TitlePress press = titlePress;
+            titlePress = null;
+            if (press != null && ReferenceEquals(press.Root, sender)
+                && !press.HasMoved(args.GetPosition(press.Root)))
+                press.Root.Dispatcher.BeginInvoke(DispatcherPriority.Input, press.Activate);
         }
 
         internal void RememberActiveFrame(IVsWindowFrame frame)
@@ -197,6 +258,24 @@ namespace RelatedTabs
         private sealed class Activation
         {
             internal long Order;
+        }
+
+        private sealed class TitlePress
+        {
+            internal readonly UIElement Root;
+            private readonly Point origin;
+            internal readonly Action Activate;
+
+            internal TitlePress(UIElement root, Point origin, Action activate)
+            {
+                Root = root;
+                this.origin = origin;
+                Activate = activate;
+            }
+
+            internal bool HasMoved(Point position) =>
+                Math.Abs(origin.X - position.X) >= SystemParameters.MinimumHorizontalDragDistance
+                || Math.Abs(origin.Y - position.Y) >= SystemParameters.MinimumVerticalDragDistance;
         }
 
         private static Dictionary<object, TabItem> FindNativeTabs()

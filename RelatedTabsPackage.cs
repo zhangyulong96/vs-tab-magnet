@@ -7,13 +7,14 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-[assembly: AssemblyVersion("0.2.2.0")]
-[assembly: AssemblyFileVersion("0.2.2.0")]
+[assembly: AssemblyVersion("0.2.3.0")]
+[assembly: AssemblyFileVersion("0.2.3.0")]
 
 namespace RelatedTabs
 {
@@ -156,6 +157,10 @@ namespace RelatedTabs
 
         private void ArrangeOpenTabs(object sender, EventArgs args)
         {
+            // Let the document well finish native tab dragging before laying out related tabs.
+            if (Mouse.LeftButton == MouseButtonState.Pressed)
+                return;
+
             timer.Stop();
             arranging = true;
             try
@@ -165,17 +170,7 @@ namespace RelatedTabs
                     presentation.Reset();
                     return;
                 }
-                List<TabFamily> families = rules.FindGroups(ReadOpenTabs()).ToList();
-                foreach (TabFamily family in families)
-                {
-                    for (int index = 1; index < family.Tabs.Count; index++)
-                    {
-                        Tab previous = family.Tabs[index - 1];
-                        Tab current = family.Tabs[index];
-                        tabs.PlaceAfter(current.View, previous.View, previous.Group);
-                    }
-                }
-                presentation.Render(families, appearance);
+                presentation.Render(rules.FindGroups(ReadOpenTabs()), appearance, tabs);
             }
             catch (Exception error) when (!(error is OutOfMemoryException || error is StackOverflowException
                 || error is AccessViolationException || error is ThreadAbortException))
