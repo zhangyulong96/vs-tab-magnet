@@ -38,6 +38,54 @@ namespace RelatedTabs
             VerticalAlignment = VerticalAlignment.Center;
         }
 
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            HeaderLayout layout = GetValue(HeaderProperty) as HeaderLayout;
+            if (layout != null && Children.Count > 0 && Children[0] is TextBlock title)
+            {
+                double suffixWidth = 0;
+                for (int index = 1; index < Children.Count; index++)
+                {
+                    Children[index].Measure(new Size(double.PositiveInfinity, availableSize.Height));
+                    suffixWidth += Children[index].DesiredSize.Width;
+                }
+                double remaining = Math.Max(0, Math.Min(availableSize.Width, MaxWidth) - suffixWidth
+                    - title.Margin.Left - title.Margin.Right);
+                title.Text = TrimMiddle(layout.Title, title, remaining);
+            }
+            return base.MeasureOverride(availableSize);
+        }
+
+        private static string TrimMiddle(string text, TextBlock style, double width)
+        {
+            Typeface face = new Typeface(style.FontFamily, style.FontStyle, style.FontWeight, style.FontStretch);
+            Func<string, double> measure = value => new FormattedText(value,
+                System.Globalization.CultureInfo.CurrentUICulture, style.FlowDirection, face, style.FontSize,
+                Brushes.Black, VisualTreeHelper.GetDpi(style).PixelsPerDip).WidthIncludingTrailingWhitespace;
+            if (measure(text) <= width)
+                return text;
+            int[] boundaries = System.Globalization.StringInfo.ParseCombiningCharacters(text);
+            int low = 0;
+            int high = boundaries.Length;
+            string result = "…";
+            while (low <= high)
+            {
+                int keep = (low + high) / 2;
+                int left = (keep + 1) / 2;
+                int right = keep / 2;
+                string candidate = text.Substring(0, left < boundaries.Length ? boundaries[left] : text.Length)
+                    + "…" + text.Substring(right > 0 ? boundaries[boundaries.Length - right] : text.Length);
+                if (measure(candidate) <= width)
+                {
+                    result = candidate;
+                    low = keep + 1;
+                }
+                else
+                    high = keep - 1;
+            }
+            return result;
+        }
+
         private static void HeaderChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
         {
             CompositeHeader header = (CompositeHeader)element;

@@ -423,10 +423,8 @@ namespace RelatedTabs
             private object previousNativeTip;
             private bool nativeTipWasLocal;
             private bool tipOverridden;
-            private double previousMaxWidth;
-            private double previousMinWidth;
-            private double previousTitleMinWidth;
-            private bool widthOverridden;
+            private double originalMaxWidth;
+            private bool maxWidthChanged;
             private readonly List<KeyValuePair<FrameworkElement, bool>> suppressedTips = new List<KeyValuePair<FrameworkElement, bool>>();
             private readonly List<IDisposable> nativeButtonTips = new List<IDisposable>();
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
@@ -457,12 +455,9 @@ namespace RelatedTabs
             {
                 Tab anchor = Family.Tabs[representative];
                 TabItem visible = items[representative];
-                previousMaxWidth = visible.MaxWidth;
-                previousMinWidth = visible.MinWidth;
                 titlePresenter = FindTitlePresenter(visible, anchor.View);
                 if (titlePresenter == null)
                     return false;
-                previousTitleMinWidth = titlePresenter.MinWidth;
                 double chromeWidth = Math.Max(0, visible.ActualWidth - titlePresenter.ActualWidth);
 
                 // The view's title template is also used by the tab list, previews, and other shell surfaces.
@@ -475,12 +470,21 @@ namespace RelatedTabs
                 if (count != items.Length)
                     return false;
 
-                visible.SetCurrentValue(FrameworkElement.MaxWidthProperty, double.PositiveInfinity);
-                titlePresenter.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                double contentWidth = titlePresenter.DesiredSize.Width;
-                titlePresenter.SetCurrentValue(FrameworkElement.MinWidthProperty, contentWidth);
-                visible.SetCurrentValue(FrameworkElement.MinWidthProperty, contentWidth + chromeWidth);
-                widthOverridden = true;
+                CompositeHeader composite = VisualDescendants(titlePresenter).OfType<CompositeHeader>().Single();
+                if (!double.IsInfinity(visible.MaxWidth))
+                {
+                    originalMaxWidth = visible.MaxWidth;
+                    double suffixWidth = 0;
+                    for (int index = 1; index < composite.Children.Count; index++)
+                    {
+                        composite.Children[index].Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        suffixWidth += composite.Children[index].DesiredSize.Width;
+                    }
+                    double extraWidth = suffixWidth + appearance.NameGap;
+                    composite.MaxWidth = Math.Max(1, originalMaxWidth - chromeWidth + extraWidth);
+                    visible.SetCurrentValue(FrameworkElement.MaxWidthProperty, originalMaxWidth + extraWidth);
+                    maxWidthChanged = true;
+                }
                 previousToolTipTarget = visible.ReadLocalValue(ToolTipService.PlacementTargetProperty);
                 previousToolTipPlacement = visible.ReadLocalValue(ToolTipService.PlacementProperty);
                 visible.SetValue(ToolTipService.PlacementTargetProperty, visible);
@@ -567,11 +571,10 @@ namespace RelatedTabs
             internal void Restore()
             {
                 items[representative].LayoutUpdated -= OnTabLayoutUpdated;
-                if (widthOverridden)
+                if (maxWidthChanged)
                 {
-                    items[representative].SetCurrentValue(FrameworkElement.MaxWidthProperty, previousMaxWidth);
-                    items[representative].SetCurrentValue(FrameworkElement.MinWidthProperty, previousMinWidth);
-                    widthOverridden = false;
+                    items[representative].SetCurrentValue(FrameworkElement.MaxWidthProperty, originalMaxWidth);
+                    maxWidthChanged = false;
                 }
                 foreach (IDisposable tip in nativeButtonTips)
                     tip.Dispose();
@@ -595,7 +598,6 @@ namespace RelatedTabs
                 hidden.Clear();
                 if (titlePresenter != null)
                 {
-                    titlePresenter.SetCurrentValue(FrameworkElement.MinWidthProperty, previousTitleMinWidth);
                     TabItem visible = items[representative];
                     if (tipOverridden)
                     {
