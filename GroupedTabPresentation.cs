@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -329,6 +330,8 @@ namespace RelatedTabs
             private PropertyInfo titleProperty;
             private object previousTitle;
             private bool templateApplied;
+            private ItemContainerGenerator generator;
+            private bool refreshingHiddenTabs;
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
             internal UIElement InputRoot => PresentationSource.FromVisual(items[representative])?.RootVisual as UIElement;
 
@@ -371,7 +374,13 @@ namespace RelatedTabs
                 {
                     if (index == representative)
                         continue;
-                    hidden.Add(new HiddenTab(items[index]));
+                    hidden.Add(new HiddenTab(Family.Tabs[index].View, items[index]));
+                }
+                generator = ItemsControl.ItemsControlFromItemContainer(visible)?.ItemContainerGenerator;
+                if (generator != null)
+                {
+                    generator.ItemsChanged += OnItemsChanged;
+                    generator.StatusChanged += OnGeneratorStatusChanged;
                 }
                 RefreshHiddenTabs();
                 foreach (TabItem item in items)
@@ -381,12 +390,29 @@ namespace RelatedTabs
 
             internal void RefreshHiddenTabs()
             {
-                foreach (HiddenTab sibling in hidden)
-                    sibling.Hide();
+                if (refreshingHiddenTabs)
+                    return;
+
+                refreshingHiddenTabs = true;
+                try
+                {
+                    foreach (HiddenTab sibling in hidden)
+                        sibling.Hide(generator?.ContainerFromItem(sibling.View) as TabItem);
+                }
+                finally
+                {
+                    refreshingHiddenTabs = false;
+                }
             }
 
             internal void Restore()
             {
+                if (generator != null)
+                {
+                    generator.ItemsChanged -= OnItemsChanged;
+                    generator.StatusChanged -= OnGeneratorStatusChanged;
+                    generator = null;
+                }
                 foreach (TabItem item in items)
                     item.Unloaded -= OnContainerUnloaded;
                 foreach (HiddenTab sibling in hidden)
@@ -400,6 +426,15 @@ namespace RelatedTabs
             }
 
             private void OnContainerUnloaded(object sender, RoutedEventArgs args) => schedule();
+
+            // Moving tabs can regenerate the hidden member's WPF container before the drag ends.
+            private void OnItemsChanged(object sender, ItemsChangedEventArgs args) => RefreshHiddenTabs();
+
+            private void OnGeneratorStatusChanged(object sender, EventArgs args)
+            {
+                if (generator?.Status == GeneratorStatus.ContainersGenerated)
+                    RefreshHiddenTabs();
+            }
 
             private DataTemplate CreateHeader(Action<Tab> open, Func<TabFamily, Action> resolveLastFile)
             {
@@ -416,40 +451,69 @@ namespace RelatedTabs
             // Suppress drawing and its layout slot independently of that state.
             private static readonly KeyValuePair<DependencyProperty, object>[] Overrides =
             {
+                // Keep the measured row height so native dragging can place this zero-width item in its row.
                 new KeyValuePair<DependencyProperty, object>(FrameworkElement.MinWidthProperty, 0.0),
-                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MinHeightProperty, 0.0),
                 new KeyValuePair<DependencyProperty, object>(FrameworkElement.MaxWidthProperty, 0.0),
-                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MaxHeightProperty, 0.0),
+                new KeyValuePair<DependencyProperty, object>(FrameworkElement.WidthProperty, 0.0),
                 new KeyValuePair<DependencyProperty, object>(FrameworkElement.MarginProperty, new Thickness(0)),
                 new KeyValuePair<DependencyProperty, object>(UIElement.OpacityProperty, 0.0),
                 new KeyValuePair<DependencyProperty, object>(UIElement.IsHitTestVisibleProperty, false),
                 new KeyValuePair<DependencyProperty, object>(Control.IsTabStopProperty, false)
             };
 
-            private readonly TabItem item;
-            private readonly object[] originals;
+            internal readonly object View;
+            private TabItem item;
+            private object[] originals;
 
-            internal HiddenTab(TabItem item)
+            internal HiddenTab(object view, TabItem item)
             {
-                this.item = item;
-                originals = Overrides.Select(entry => item.GetValue(entry.Key)).ToArray();
+                View = view;
+                Capture(item);
             }
 
-            internal void Hide()
+            internal void Hide(TabItem replacement)
             {
+                if (replacement != null && !ReferenceEquals(item, replacement))
+                {
+                    Restore();
+                    Capture(replacement);
+                }
+                if (item == null)
+                    return;
+                if (item.DataContext != null && !ReferenceEquals(item.DataContext, View))
+                {
+                    Restore();
+                    return;
+                }
+                bool layoutChanged = false;
                 foreach (KeyValuePair<DependencyProperty, object> entry in Overrides)
                     if (!Equals(item.GetValue(entry.Key), entry.Value))
+                    {
                         item.SetCurrentValue(entry.Key, entry.Value);
+                        layoutChanged = true;
+                    }
+                if (layoutChanged && VisualTreeHelper.GetParent(item) is Panel panel)
+                    panel.InvalidateMeasure();
             }
 
             internal void Restore()
             {
+                if (item == null)
+                    return;
                 for (int index = Overrides.Length - 1; index >= 0; index--)
                 {
                     KeyValuePair<DependencyProperty, object> entry = Overrides[index];
                     if (Equals(item.GetValue(entry.Key), entry.Value))
                         item.SetCurrentValue(entry.Key, originals[index]);
                 }
+                item = null;
+                originals = null;
+            }
+
+            private void Capture(TabItem container)
+            {
+                item = container;
+                originals = Overrides.Select(entry => container.GetValue(entry.Key)).ToArray();
             }
         }
     }
