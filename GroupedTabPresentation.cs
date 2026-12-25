@@ -52,7 +52,36 @@ namespace RelatedTabs
             {
                 discoveryReported = true;
                 ActivityLog.LogInformation("Tab Magnet", "Native editor tab containers: " + items.Count);
+#if TABMAGNET_EXPERIMENT
+                foreach (KeyValuePair<object, TabItem> entry in items.Take(1))
+                {
+                    object view = entry.Key;
+                    Diag("viewType=" + view?.GetType().FullName
+                        + " props=" + string.Join(",", view?.GetType().GetProperties().Select(p => p.Name).Take(40) ?? new string[0]));
+                    ItemsControl owner = ItemsControl.ItemsControlFromItemContainer(entry.Value);
+                    Diag("ownerType=" + owner?.GetType().FullName
+                        + " base=" + owner?.GetType().BaseType?.FullName
+                        + " selectedIndex=" + (owner as Selector)?.SelectedIndex
+                        + " selectedContent=" + (owner as TabControl)?.SelectedContent?.GetType().Name);
+                }
+#endif
             }
+#if TABMAGNET_EXPERIMENT
+            foreach (KeyValuePair<object, TabItem> entry in items)
+            {
+                TabItem item = entry.Value;
+                ItemsControl owner = ItemsControl.ItemsControlFromItemContainer(item);
+                Diag("tab=" + Describe(entry.Key) + " isSelected=" + item.IsSelected
+                    + " ownerSelected=" + Describe((owner as Selector)?.SelectedItem)
+                    + " width=" + item.ActualWidth.ToString("F0")
+                    + " maxWidth=" + item.MaxWidth.ToString("F0")
+                    + " visibility=" + item.Visibility
+                    + " isVisible=" + item.IsVisible
+                    + " opacity=" + item.Opacity
+                    + " dataContext=" + Describe(item.DataContext)
+                    + " owner=" + owner?.GetType().Name);
+            }
+#endif
 
             List<GroupVisual> next = new List<GroupVisual>();
             foreach (TabFamily family in familyList)
@@ -63,6 +92,10 @@ namespace RelatedTabs
                 TabItem[] siblings = family.Tabs.Select(tab => items[tab.View]).ToArray();
                 int selected = Array.FindIndex(siblings, item => item.IsSelected);
                 int representative = FindRepresentative(family, selected);
+#if TABMAGNET_EXPERIMENT
+                Diag("family=" + family.Name + " selected=" + selected + " representative=" + representative
+                    + " members=" + string.Join(",", family.Tabs.Select(Describe)));
+#endif
                 GroupVisual existing = applied.FirstOrDefault(group =>
                     group.Matches(family, siblings, representative, selected >= 0));
                 next.Add(existing ?? new GroupVisual(family, siblings, representative, selected >= 0, appearance, schedule));
@@ -80,6 +113,9 @@ namespace RelatedTabs
                     group.RefreshHiddenTabs();
                     continue;
                 }
+#if TABMAGNET_EXPERIMENT
+                Diag("apply=" + group.Family.Name + " rep=" + group.RepresentativeDescription);
+#endif
                 try
                 {
                     if (!group.Apply(OpenTab, ResolveLastFile))
@@ -367,6 +403,27 @@ namespace RelatedTabs
             return found;
         }
 
+        private static void Diag(string message)
+        {
+#if TABMAGNET_EXPERIMENT
+            ActivityLog.LogInformation("Tab Magnet diag", message);
+#endif
+        }
+
+        private static string Describe(object view)
+        {
+            if (view == null)
+                return "null";
+            string title = view.GetType().GetProperty("Title")?.GetValue(view) as string;
+            if (!string.IsNullOrEmpty(title))
+                return title;
+#if TABMAGNET_EXPERIMENT
+            return view.GetType().Name + "#" + (view.GetHashCode() & 0xffff).ToString("x4");
+#else
+            return "?";
+#endif
+        }
+
         private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
         {
             Stack<DependencyObject> pending = new Stack<DependencyObject>();
@@ -433,6 +490,9 @@ namespace RelatedTabs
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
             internal UIElement InputRoot => PresentationSource.FromVisual(items[representative])?.RootVisual as UIElement;
             internal bool Contains(TabItem item) => items.Contains(item);
+            internal string RepresentativeDescription => Describe(Family.Tabs[representative].View)
+                + " isSelected=" + items[representative].IsSelected
+                + " ownerSelected=" + Describe((ItemsControl.ItemsControlFromItemContainer(items[representative]) as Selector)?.SelectedItem);
 
             internal GroupVisual(TabFamily family, TabItem[] items, int representative, bool selected,
                 TabAppearance appearance, Action schedule)
@@ -515,6 +575,11 @@ namespace RelatedTabs
                 RefreshHiddenTabs();
                 foreach (TabItem item in items)
                     item.Unloaded += OnContainerUnloaded;
+#if TABMAGNET_EXPERIMENT
+                Diag("applied=" + Family.Name + " rep=" + representative + " titlePresenter=" + (titlePresenter != null)
+                    + " originalMaxWidth=" + originalMaxWidth + " maxWidthChanged=" + maxWidthChanged
+                    + " hidden=" + hidden.Count);
+#endif
                 return true;
             }
 
@@ -657,10 +722,12 @@ namespace RelatedTabs
             // Suppress drawing and its layout slot independently of that state.
             private static readonly KeyValuePair<DependencyProperty, object>[] Overrides =
             {
-                // Keep the measured row height so native dragging can place this zero-width item in its row.
+                // Keep the measured row height so native dragging can place this hidden item in its row.
+                // VS 2026 overflow collapses a zero-width tab to Visibility=Collapsed, which blanks the
+                // document group's editor; a 1px slot avoids that collapse while remaining invisible.
                 new KeyValuePair<DependencyProperty, object>(FrameworkElement.MinWidthProperty, 0.0),
-                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MaxWidthProperty, 0.0),
-                new KeyValuePair<DependencyProperty, object>(FrameworkElement.WidthProperty, 0.0),
+                new KeyValuePair<DependencyProperty, object>(FrameworkElement.MaxWidthProperty, 1.0),
+                new KeyValuePair<DependencyProperty, object>(FrameworkElement.WidthProperty, 1.0),
                 new KeyValuePair<DependencyProperty, object>(FrameworkElement.MarginProperty, new Thickness(0)),
                 new KeyValuePair<DependencyProperty, object>(UIElement.OpacityProperty, 0.0),
                 new KeyValuePair<DependencyProperty, object>(UIElement.IsHitTestVisibleProperty, false),
@@ -696,15 +763,23 @@ namespace RelatedTabs
                     TabItem selectedContainer = item;
                     Restore();
                     Capture(selectedContainer);
+#if TABMAGNET_EXPERIMENT
+                    Diag("skipSelected=" + Describe(View) + " isSelected=" + item.IsSelected);
+#endif
                     return;
                 }
+#if TABMAGNET_EXPERIMENT
+                Diag("hide=" + Describe(View) + " isSelected=" + item.IsSelected + " width=" + item.ActualWidth.ToString("F0"));
+#endif
                 bool layoutChanged = false;
                 foreach (KeyValuePair<DependencyProperty, object> entry in Overrides)
+                {
                     if (!Equals(item.GetValue(entry.Key), entry.Value))
                     {
                         item.SetCurrentValue(entry.Key, entry.Value);
                         layoutChanged = true;
                     }
+                }
                 if (layoutChanged && VisualTreeHelper.GetParent(item) is Panel panel)
                     panel.InvalidateMeasure();
             }

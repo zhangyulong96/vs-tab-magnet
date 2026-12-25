@@ -23,7 +23,9 @@ Reproduce both opening orders with two pairs of files sharing their respective s
 
 Both opening orders passed the VS 2022 isolated regression harness, including suffix navigation and checks that selected native tabs were not hidden. Those checks do not establish VS 2026 editor rendering correctness.
 
-VS 2026 Professional 18.13.2 was installed locally. Version 0.2.17 was installed into the `TabMagnet2026Exp` profile and visually checked with `MagnetSample.h` and `MagnetSample.cpp`. The first composite and source editor displayed correctly. UI testing stopped before opening the long filename. Both full VS 2026 reproduction sequences remain pending.
+VS 2026 Professional 18.11.12402.416 was installed locally. Version 0.2.17 was installed into the `TabMagnet2026Exp` profile and both full reproduction sequences were verified with all four sample files: both composite tabs stay visible, the source editor and breadcrumb render, and switching among the four documents keeps the layout intact.
+
+Root cause of the blank editor on VS 2026: the native tab overflow collapsed a hidden zero-width member tab to `Visibility=Collapsed`, which left the document group's editor empty. Hidden tab slots now use a 1px transparent width instead of 0px so overflow does not collapse them.
 
 ## Build and continue
 
