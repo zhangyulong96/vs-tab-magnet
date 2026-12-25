@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <language code="en" name="English">
+  <text key="Tab.PinGroup">Pin or unpin the composite tab</text>
+  <text key="Tab.Close">Close</text>
   <text key="Settings.Language">Display language</text>
   <text key="Settings.Enabled">Merge related editor tabs</text>
   <text key="Settings.Rules">Enter related suffixes on one line in the order they should appear. Example: .h .hpp .cpp</text>

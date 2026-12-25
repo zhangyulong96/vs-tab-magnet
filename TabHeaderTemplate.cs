@@ -92,7 +92,9 @@ namespace RelatedTabs
             new NativeTabTip(owner, content);
         }
 
-        private sealed class NativeTabTip
+        internal static IDisposable AttachNativeTip(FrameworkElement owner, string content) => new NativeTabTip(owner, content);
+
+        private sealed class NativeTabTip : IDisposable
         {
             private readonly FrameworkElement owner;
             private readonly string content;
@@ -109,10 +111,25 @@ namespace RelatedTabs
                     Interval = TimeSpan.FromMilliseconds(550)
                 };
                 delay.Tick += Show;
-                owner.MouseEnter += (sender, args) => delay.Start();
-                owner.MouseLeave += (sender, args) => Hide();
-                owner.PreviewMouseDown += (sender, args) => Hide();
-                owner.Unloaded += (sender, args) => Hide();
+                owner.MouseEnter += OnEnter;
+                owner.MouseLeave += OnLeave;
+                owner.PreviewMouseDown += OnDown;
+                owner.Unloaded += OnUnloaded;
+            }
+
+            private void OnEnter(object sender, System.Windows.Input.MouseEventArgs args) => delay.Start();
+            private void OnLeave(object sender, System.Windows.Input.MouseEventArgs args) => Hide();
+            private void OnDown(object sender, System.Windows.Input.MouseButtonEventArgs args) => Hide();
+            private void OnUnloaded(object sender, RoutedEventArgs args) => Hide();
+
+            public void Dispose()
+            {
+                Hide();
+                delay.Tick -= Show;
+                owner.MouseEnter -= OnEnter;
+                owner.MouseLeave -= OnLeave;
+                owner.PreviewMouseDown -= OnDown;
+                owner.Unloaded -= OnUnloaded;
             }
 
             private void Show(object sender, EventArgs args)

@@ -306,7 +306,12 @@ namespace RelatedTabs
             if (selected?.GetValue(tab.View) is bool active && active)
                 return;
             // Let the shell activate the editor with its native tab fully restored.
-            Reset();
+            foreach (GroupVisual group in applied.Where(group => group.Family.Tabs.Any(member => ReferenceEquals(member.Frame, tab.Frame))).ToList())
+            {
+                group.Restore();
+                applied.Remove(group);
+            }
+            UpdateInputRoots();
             try
             {
                 int result = tab.Frame.Show();
@@ -440,6 +445,10 @@ namespace RelatedTabs
             private object previousNativeTip;
             private bool nativeTipWasLocal;
             private bool tipOverridden;
+            private double previousMaxWidth;
+            private bool widthOverridden;
+            private readonly List<KeyValuePair<FrameworkElement, bool>> suppressedTips = new List<KeyValuePair<FrameworkElement, bool>>();
+            private readonly List<IDisposable> nativeButtonTips = new List<IDisposable>();
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
             internal UIElement InputRoot => PresentationSource.FromVisual(items[representative])?.RootVisual as UIElement;
             internal bool Contains(TabItem item) => items.Contains(item);
@@ -468,6 +477,7 @@ namespace RelatedTabs
             {
                 Tab anchor = Family.Tabs[representative];
                 TabItem visible = items[representative];
+                previousMaxWidth = visible.MaxWidth;
                 titlePresenter = FindTitlePresenter(visible, anchor.View);
                 if (titlePresenter == null)
                     return false;
@@ -482,6 +492,8 @@ namespace RelatedTabs
                 if (count != items.Length)
                     return false;
 
+                visible.SetCurrentValue(FrameworkElement.MaxWidthProperty, double.PositiveInfinity);
+                widthOverridden = true;
                 previousToolTipTarget = visible.ReadLocalValue(ToolTipService.PlacementTargetProperty);
                 previousToolTipPlacement = visible.ReadLocalValue(ToolTipService.PlacementProperty);
                 visible.SetValue(ToolTipService.PlacementTargetProperty, visible);
@@ -492,6 +504,8 @@ namespace RelatedTabs
                     oldTip.IsOpen = false;
                 visible.SetCurrentValue(ToolTipService.ToolTipProperty, null);
                 tipOverridden = true;
+                SuppressNativeTips();
+                visible.LayoutUpdated += OnTabLayoutUpdated;
                 for (int index = 0; index < items.Length; index++)
                 {
                     if (index == representative)
@@ -508,6 +522,42 @@ namespace RelatedTabs
                 foreach (TabItem item in items)
                     item.Unloaded += OnContainerUnloaded;
                 return true;
+            }
+
+            private void OnTabLayoutUpdated(object sender, EventArgs args) => SuppressNativeTips();
+
+            private void SuppressNativeTips()
+            {
+                foreach (FrameworkElement element in items.SelectMany(VisualDescendants).OfType<FrameworkElement>().Distinct())
+                {
+                    if (element.GetValue(ToolTipService.ToolTipProperty) is ToolTip existingTip)
+                        existingTip.IsOpen = false;
+                    if (suppressedTips.Any(entry => ReferenceEquals(entry.Key, element)))
+                    {
+                        element.SetCurrentValue(ToolTipService.IsEnabledProperty, false);
+                        continue;
+                    }
+                    suppressedTips.Add(new KeyValuePair<FrameworkElement, bool>(element, ToolTipService.GetIsEnabled(element)));
+                    element.SetCurrentValue(ToolTipService.IsEnabledProperty, false);
+                    element.ToolTipOpening += SuppressTipOpening;
+                    if (element is ButtonBase nativeButton && !ReferenceEquals(nativeButton.Tag, this))
+                    {
+                        string text = System.Windows.Automation.AutomationProperties.GetName(nativeButton);
+                        if (string.IsNullOrWhiteSpace(text))
+                            text = nativeButton.ToolTip as string;
+                        if (string.IsNullOrWhiteSpace(text))
+                        {
+                            LanguageResources language = LanguageResources.Find(LanguageResources.DefaultCode);
+                            if (nativeButton.Name.IndexOf("PinButton", StringComparison.OrdinalIgnoreCase) >= 0)
+                                text = language.Get("Tab.PinGroup");
+                            else if (nativeButton.Name.IndexOf("Close", StringComparison.OrdinalIgnoreCase) >= 0
+                                || nativeButton.Name == "HideButton")
+                                text = language.Get("Tab.Close");
+                        }
+                        if (!string.IsNullOrWhiteSpace(text))
+                            nativeButtonTips.Add(CompositeHeader.AttachNativeTip(nativeButton, text));
+                    }
+                }
             }
 
             internal void RefreshHiddenTabs()
@@ -529,6 +579,21 @@ namespace RelatedTabs
 
             internal void Restore()
             {
+                items[representative].LayoutUpdated -= OnTabLayoutUpdated;
+                if (widthOverridden)
+                {
+                    items[representative].SetCurrentValue(FrameworkElement.MaxWidthProperty, previousMaxWidth);
+                    widthOverridden = false;
+                }
+                foreach (IDisposable tip in nativeButtonTips)
+                    tip.Dispose();
+                nativeButtonTips.Clear();
+                foreach (KeyValuePair<FrameworkElement, bool> entry in suppressedTips)
+                {
+                    entry.Key.ToolTipOpening -= SuppressTipOpening;
+                    entry.Key.SetCurrentValue(ToolTipService.IsEnabledProperty, entry.Value);
+                }
+                suppressedTips.Clear();
                 if (generator != null)
                 {
                     generator.ItemsChanged -= OnItemsChanged;
@@ -571,6 +636,8 @@ namespace RelatedTabs
             }
 
             private void OnContainerUnloaded(object sender, RoutedEventArgs args) => schedule();
+
+            private static void SuppressTipOpening(object sender, ToolTipEventArgs args) => args.Handled = true;
 
             // Moving tabs can regenerate the hidden member's WPF container before the drag ends.
             private void OnItemsChanged(object sender, ItemsChangedEventArgs args) => RefreshHiddenTabs();

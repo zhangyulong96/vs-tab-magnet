@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <language code="zh-CN" name="简体中文">
+  <text key="Tab.PinGroup">固定或取消固定复合标签</text>
+  <text key="Tab.Close">关闭</text>
   <text key="Settings.Language">界面语言</text>
   <text key="Settings.Enabled">合并相关编辑器选项卡</text>
   <text key="Settings.Rules">每行一组后缀，按希望显示的顺序排列，用空格分隔。例如：.h .hpp .cpp</text>
