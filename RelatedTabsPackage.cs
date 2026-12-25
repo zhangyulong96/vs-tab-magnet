@@ -13,8 +13,8 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-[assembly: AssemblyVersion("0.2.14.0")]
-[assembly: AssemblyFileVersion("0.2.14.0")]
+[assembly: AssemblyVersion("0.2.15.0")]
+[assembly: AssemblyFileVersion("0.2.15.0")]
 
 namespace RelatedTabs
 {

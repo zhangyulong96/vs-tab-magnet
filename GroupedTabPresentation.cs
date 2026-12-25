@@ -54,28 +54,6 @@ namespace RelatedTabs
                 ActivityLog.LogInformation("Tab Magnet", "Native editor tab containers: " + items.Count);
             }
 
-            bool moved = false;
-            foreach (TabFamily family in familyList)
-            {
-                if (family.Tabs.Any(tab => !items.ContainsKey(tab.View)))
-                    continue;
-
-                int selected = family.Tabs.FindIndex(tab => items[tab.View].IsSelected);
-                Tab anchor = family.Tabs[FindRepresentative(family, selected)];
-                if (FindTitlePresenter(items[anchor.View], anchor.View) == null)
-                    continue;
-                Tab previous = anchor;
-                foreach (Tab member in family.Tabs)
-                {
-                    if (ReferenceEquals(member, anchor))
-                        continue;
-                    moved |= nativeTabs.PlaceAfter(member.View, previous.View, anchor.Group);
-                    previous = member;
-                }
-            }
-            if (moved)
-                items = FindNativeTabs();
-
             List<GroupVisual> next = new List<GroupVisual>();
             foreach (TabFamily family in familyList)
             {
@@ -446,6 +424,8 @@ namespace RelatedTabs
             private bool nativeTipWasLocal;
             private bool tipOverridden;
             private double previousMaxWidth;
+            private double previousMinWidth;
+            private double previousTitleMinWidth;
             private bool widthOverridden;
             private readonly List<KeyValuePair<FrameworkElement, bool>> suppressedTips = new List<KeyValuePair<FrameworkElement, bool>>();
             private readonly List<IDisposable> nativeButtonTips = new List<IDisposable>();
@@ -478,9 +458,12 @@ namespace RelatedTabs
                 Tab anchor = Family.Tabs[representative];
                 TabItem visible = items[representative];
                 previousMaxWidth = visible.MaxWidth;
+                previousMinWidth = visible.MinWidth;
                 titlePresenter = FindTitlePresenter(visible, anchor.View);
                 if (titlePresenter == null)
                     return false;
+                previousTitleMinWidth = titlePresenter.MinWidth;
+                double chromeWidth = Math.Max(0, visible.ActualWidth - titlePresenter.ActualWidth);
 
                 // The view's title template is also used by the tab list, previews, and other shell surfaces.
                 previousTitle = titlePresenter.ContentTemplate;
@@ -493,6 +476,10 @@ namespace RelatedTabs
                     return false;
 
                 visible.SetCurrentValue(FrameworkElement.MaxWidthProperty, double.PositiveInfinity);
+                titlePresenter.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                double contentWidth = titlePresenter.DesiredSize.Width;
+                titlePresenter.SetCurrentValue(FrameworkElement.MinWidthProperty, contentWidth);
+                visible.SetCurrentValue(FrameworkElement.MinWidthProperty, contentWidth + chromeWidth);
                 widthOverridden = true;
                 previousToolTipTarget = visible.ReadLocalValue(ToolTipService.PlacementTargetProperty);
                 previousToolTipPlacement = visible.ReadLocalValue(ToolTipService.PlacementProperty);
@@ -583,6 +570,7 @@ namespace RelatedTabs
                 if (widthOverridden)
                 {
                     items[representative].SetCurrentValue(FrameworkElement.MaxWidthProperty, previousMaxWidth);
+                    items[representative].SetCurrentValue(FrameworkElement.MinWidthProperty, previousMinWidth);
                     widthOverridden = false;
                 }
                 foreach (IDisposable tip in nativeButtonTips)
@@ -607,6 +595,7 @@ namespace RelatedTabs
                 hidden.Clear();
                 if (titlePresenter != null)
                 {
+                    titlePresenter.SetCurrentValue(FrameworkElement.MinWidthProperty, previousTitleMinWidth);
                     TabItem visible = items[representative];
                     if (tipOverridden)
                     {
