@@ -10,7 +10,7 @@ Use `VSTabMagnet-VS2022.vsix` for Visual Studio 2022 x64. Close Visual Studio, r
 
 The Visual Studio 2026 preview has been withdrawn while we investigate a report of menu load errors and blank editors after installation.
 
-The Visual Studio 2026 compatibility trial uses the `TabMagnet2026Exp` experimental profile. The trial package activates only when `VS2026-Experiment.cmd` launches that profile. The trial is pending a runtime test on Visual Studio 2026.
+The Visual Studio 2026 compatibility trial uses the `TabMagnet2026Exp` experimental profile. `VS2026-Experiment.cmd` refreshes extension registration in that profile before launching the trial. The trial is pending a successful runtime test on Visual Studio 2026.
 
 ## Settings
 

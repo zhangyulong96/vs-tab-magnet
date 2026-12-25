@@ -47,9 +47,10 @@ try {
         Write-Host 'The trial extension is already absent from the experimental profile.'
         exit 0
     }
+    $running = Get-Process -Name devenv -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $ide }
+    if ($running) { throw 'Save your work and close Visual Studio 2026 before preparing the trial profile.' }
+
     if ($remove -or !$installed) {
-        $running = Get-Process -Name devenv -ErrorAction SilentlyContinue | Where-Object { !$_.Path -or $_.Path -eq $ide }
-        if ($running) { throw 'Save your work and close Visual Studio 2026 before changing the trial installation.' }
         $installer = Join-Path $installerFolder 'resources\app\ServiceHub\Services\Microsoft.VisualStudio.Setup.Service\VSIXInstaller.exe'
         if (!(Test-Path -LiteralPath $installer -PathType Leaf)) { throw 'The Visual Studio setup service VSIXInstaller was not found.' }
         $sku = $instance.productId -replace '^Microsoft\.VisualStudio\.Product\.', ''
@@ -79,9 +80,18 @@ try {
         if (!(Test-TrialInstallation)) { throw "The trial package was not found in the expected profile: $profile" }
     }
 
+    $refreshLog = Join-Path $folder "TabMagnet-Refresh-$stamp.xml"
+    $console = Join-Path $ideFolder 'devenv.com'
+    if (!(Test-Path -LiteralPath $console -PathType Leaf)) { $console = $ide }
+    $refreshArguments = @('/RootSuffix', $suffix, '/UpdateConfiguration', '/Log', ('"' + $refreshLog + '"'))
+    Write-Host "Refreshing extension registration in $suffix..."
+    Write-Host "Configuration log: $refreshLog"
+    $refresh = Start-Process -FilePath $console -ArgumentList $refreshArguments -WorkingDirectory $ideFolder -WindowStyle Hidden -Wait -PassThru
+    if ($refresh.ExitCode -ne 0) { throw "The experimental configuration refresh returned $($refresh.ExitCode)." }
+
     $log = Join-Path $folder "TabMagnet-Activity-$stamp.xml"
     $sample = Join-Path $folder 'MagnetSample.h'
-    $arguments = @('/NoSplash', '/RootSuffix', $suffix, ('"' + $sample + '"'), '/Log', ('"' + $log + '"'))
+    $arguments = @('/NoSplash', '/RootSuffix', $suffix, '/ResetSkipPkgs', ('"' + $sample + '"'), '/Log', ('"' + $log + '"'))
     $env:TABMAGNET_RUN_EXPERIMENT = '1'
     Start-Process -FilePath $ide -WorkingDirectory $ideFolder -ArgumentList $arguments
     exit 0
