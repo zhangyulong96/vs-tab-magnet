@@ -31,6 +31,8 @@ $references = @(
     (Join-Path $framework 'WPF\UIAutomationTypes.dll'),
     (Join-Path $framework 'WPF\UIAutomationProvider.dll'),
     (Join-Path $framework 'System.Xaml.dll'),
+    (Join-Path $framework 'System.Windows.Forms.dll'),
+    (Join-Path $framework 'System.Drawing.dll'),
     (Join-Path $framework 'System.Xml.Linq.dll')
 )
 

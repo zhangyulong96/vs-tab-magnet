@@ -30,7 +30,7 @@ namespace RelatedTabs
             "Navigation", typeof(HeaderNavigation), typeof(CompositeHeader), new PropertyMetadata(null));
 
         private static readonly ControlTemplate ButtonTemplate = CreateButtonTemplate();
-        private static readonly ControlTemplate TipTemplate = CreateTipTemplate();
+
 
         public CompositeHeader()
         {
@@ -89,56 +89,90 @@ namespace RelatedTabs
 
         private static void AttachTip(FrameworkElement owner, string content)
         {
-            ToolTip tip = new ToolTip
-            {
-                Content = content,
-                Template = TipTemplate,
-                Placement = PlacementMode.Custom,
-                PlacementTarget = owner,
-                HorizontalOffset = 0,
-                VerticalOffset = 0,
-                Padding = new Thickness(8, 5, 8, 5)
-            };
-            tip.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.ToolTipBrushKey);
-            tip.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.ToolTipTextBrushKey);
-            tip.SetResourceReference(Control.BorderBrushProperty, EnvironmentColors.ToolTipBorderBrushKey);
-            owner.ToolTip = tip;
-            tip.CustomPopupPlacementCallback = (popupSize, targetSize, offset) =>
-            {
-                Point mouse = System.Windows.Input.Mouse.GetPosition(owner);
-                return new[] { new CustomPopupPlacement(new Point(mouse.X, mouse.Y + 20), PopupPrimaryAxis.None) };
-            };
-            ToolTipService.SetPlacement(owner, PlacementMode.Custom);
-            ToolTipService.SetPlacementTarget(owner, owner);
-            tip.Opened += (sender, args) =>
-            {
-                tip.PlacementTarget = owner;
-                tip.Placement = PlacementMode.Custom;
-                if (!owner.IsVisible || PresentationSource.FromVisual(owner) == null)
-                    tip.IsOpen = false;
-            };
-            owner.Unloaded += (sender, args) => tip.IsOpen = false;
+            new NativeTabTip(owner, content);
         }
 
-        private static ControlTemplate CreateTipTemplate()
+        private sealed class NativeTabTip
         {
-            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border));
-            border.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding("BorderBrush")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
-            border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            border.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            FrameworkElementFactory text = new FrameworkElementFactory(typeof(TextBlock));
-            text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Content")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            text.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground")
-                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
-            border.AppendChild(text);
-            return new ControlTemplate(typeof(ToolTip)) { VisualTree = border };
-        }
+            private readonly FrameworkElement owner;
+            private readonly string content;
+            private readonly System.Windows.Threading.DispatcherTimer delay;
+            private System.Windows.Forms.ToolTip tip;
+            private System.Windows.Forms.Control window;
 
+            internal NativeTabTip(FrameworkElement owner, string content)
+            {
+                this.owner = owner;
+                this.content = content;
+                delay = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(550)
+                };
+                delay.Tick += Show;
+                owner.MouseEnter += (sender, args) => delay.Start();
+                owner.MouseLeave += (sender, args) => Hide();
+                owner.PreviewMouseDown += (sender, args) => Hide();
+                owner.Unloaded += (sender, args) => Hide();
+            }
+
+            private void Show(object sender, EventArgs args)
+            {
+                delay.Stop();
+                if (!owner.IsVisible || !owner.IsMouseOver)
+                    return;
+                System.Windows.Interop.HwndSource source =
+                    PresentationSource.FromVisual(owner) as System.Windows.Interop.HwndSource;
+                NativePoint cursor;
+                if (source == null || !GetCursorPos(out cursor))
+                    return;
+                Hide();
+                window = new System.Windows.Forms.Control();
+                SetParent(window.Handle, source.Handle);
+                if (!ScreenToClient(window.Handle, ref cursor))
+                {
+                    window.Dispose();
+                    window = null;
+                    return;
+                }
+                tip = new System.Windows.Forms.ToolTip
+                {
+                    UseAnimation = false,
+                    UseFading = false,
+                    ShowAlways = true
+                };
+                tip.Show(content, window, cursor.X, cursor.Y + 20, 10000);
+            }
+
+            private void Hide()
+            {
+                delay.Stop();
+                if (tip == null)
+                    return;
+                tip.Hide(window);
+                tip.Dispose();
+                tip = null;
+                window.Dispose();
+                window = null;
+            }
+
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+
+            [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+            private struct NativePoint
+            {
+                internal int X;
+                internal int Y;
+            }
+
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+            private static extern bool GetCursorPos(out NativePoint point);
+
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+            private static extern bool ScreenToClient(IntPtr window, ref NativePoint point);
+        }
         private static ControlTemplate CreateButtonTemplate()
         {
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border), "MagnetButtonBorder");
