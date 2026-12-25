@@ -30,6 +30,7 @@ namespace RelatedTabs
             "Navigation", typeof(HeaderNavigation), typeof(CompositeHeader), new PropertyMetadata(null));
 
         private static readonly ControlTemplate ButtonTemplate = CreateButtonTemplate();
+        private static readonly ControlTemplate TipTemplate = CreateTipTemplate();
 
         public CompositeHeader()
         {
@@ -52,6 +53,7 @@ namespace RelatedTabs
                 Margin = new Thickness(0, 0, layout.Appearance.NameGap, 0)
             };
             title.SetResourceReference(TextBlock.ForegroundProperty, layout.ForegroundKey);
+            AttachTip(title, string.Join(Environment.NewLine, System.Linq.Enumerable.Select(layout.Suffixes, entry => entry.Description)));
             if (layout.OpenTitle != null)
                 title.SetValue(NavigationProperty, new HeaderNavigation(layout.Marker, layout.OpenTitle, allowDrag: true));
             header.Children.Add(title);
@@ -63,19 +65,11 @@ namespace RelatedTabs
                 {
                     Content = text,
                     Tag = layout.Marker,
-                    ToolTip = entry.Description,
                     Template = ButtonTemplate,
                     Margin = new Thickness(index == 0 ? 0 : layout.Appearance.SuffixGap, 0, 0, 0),
                     FontWeight = index == layout.Active ? FontWeights.Bold : FontWeights.Normal
                 };
-                ToolTip tip = new ToolTip
-                {
-                    Content = entry.Description,
-                    Placement = PlacementMode.Bottom,
-                    PlacementTarget = button
-                };
-                button.ToolTip = tip;
-                button.Unloaded += (sender, args) => tip.IsOpen = false;
+                AttachTip(button, entry.Description);
                 if (layout.OpenTitle != null)
                     button.SetValue(NavigationProperty, new HeaderNavigation(layout.Marker, () => entry.Activate));
                 AutomationProperties.SetName(button, entry.Description);
@@ -91,6 +85,51 @@ namespace RelatedTabs
                 };
                 header.Children.Add(button);
             }
+        }
+
+        private static void AttachTip(FrameworkElement owner, string content)
+        {
+            ToolTip tip = new ToolTip
+            {
+                Content = content,
+                Template = TipTemplate,
+                Placement = PlacementMode.Bottom,
+                PlacementTarget = owner,
+                HorizontalOffset = 0,
+                VerticalOffset = 3,
+                Padding = new Thickness(8, 5, 8, 5)
+            };
+            tip.SetResourceReference(Control.BackgroundProperty, SystemColors.InfoBrushKey);
+            tip.SetResourceReference(Control.ForegroundProperty, SystemColors.InfoTextBrushKey);
+            owner.ToolTip = tip;
+            ToolTipService.SetPlacement(owner, PlacementMode.Bottom);
+            ToolTipService.SetPlacementTarget(owner, owner);
+            tip.Opened += (sender, args) =>
+            {
+                tip.PlacementTarget = owner;
+                tip.Placement = PlacementMode.Bottom;
+                if (!owner.IsVisible || PresentationSource.FromVisual(owner) == null)
+                    tip.IsOpen = false;
+            };
+            owner.Unloaded += (sender, args) => tip.IsOpen = false;
+        }
+
+        private static ControlTemplate CreateTipTemplate()
+        {
+            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BorderBrushProperty, SystemColors.ActiveBorderBrush);
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background")
+                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            border.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding")
+                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            FrameworkElementFactory text = new FrameworkElementFactory(typeof(TextBlock));
+            text.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("Content")
+                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            text.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground")
+                { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            border.AppendChild(text);
+            return new ControlTemplate(typeof(ToolTip)) { VisualTree = border };
         }
 
         private static ControlTemplate CreateButtonTemplate()

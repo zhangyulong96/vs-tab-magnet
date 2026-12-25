@@ -398,6 +398,9 @@ namespace RelatedTabs
             private bool refreshingHiddenTabs;
             private object previousToolTipTarget;
             private object previousToolTipPlacement;
+            private object previousNativeTip;
+            private bool nativeTipWasLocal;
+            private bool tipOverridden;
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
             internal UIElement InputRoot => PresentationSource.FromVisual(items[representative])?.RootVisual as UIElement;
             internal bool Contains(TabItem item) => items.Contains(item);
@@ -444,6 +447,12 @@ namespace RelatedTabs
                 previousToolTipPlacement = visible.ReadLocalValue(ToolTipService.PlacementProperty);
                 visible.SetValue(ToolTipService.PlacementTargetProperty, visible);
                 visible.SetValue(ToolTipService.PlacementProperty, PlacementMode.Bottom);
+                previousNativeTip = visible.GetValue(ToolTipService.ToolTipProperty);
+                nativeTipWasLocal = visible.ReadLocalValue(ToolTipService.ToolTipProperty) != DependencyProperty.UnsetValue;
+                if (previousNativeTip is ToolTip oldTip)
+                    oldTip.IsOpen = false;
+                visible.SetCurrentValue(ToolTipService.ToolTipProperty, null);
+                tipOverridden = true;
                 for (int index = 0; index < items.Length; index++)
                 {
                     if (index == representative)
@@ -495,6 +504,14 @@ namespace RelatedTabs
                 if (titlePresenter != null)
                 {
                     TabItem visible = items[representative];
+                    if (tipOverridden)
+                    {
+                        if (nativeTipWasLocal)
+                            visible.SetCurrentValue(ToolTipService.ToolTipProperty, previousNativeTip);
+                        else
+                            visible.ClearValue(ToolTipService.ToolTipProperty);
+                        tipOverridden = false;
+                    }
                     if (ReferenceEquals(visible.GetValue(ToolTipService.PlacementTargetProperty), visible))
                     {
                         if (previousToolTipTarget == DependencyProperty.UnsetValue)
@@ -528,7 +545,7 @@ namespace RelatedTabs
             private DataTemplate CreateHeader(Action<Tab> open, Func<TabFamily, Action> resolveLastFile)
             {
                 List<HeaderButton> buttons = Family.Tabs.Select(tab =>
-                    new HeaderButton(Family.SuffixOf(tab), tab.FileName, () => open(tab))).ToList();
+                    new HeaderButton(Family.SuffixOf(tab), System.IO.Path.Combine(tab.Directory, tab.FileName), () => open(tab))).ToList();
                 return TabHeaderTemplate.Create(Family.Name, buttons, representative, appearance, this,
                     selected, () => resolveLastFile(Family));
             }
