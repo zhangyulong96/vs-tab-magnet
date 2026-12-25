@@ -1,0 +1,34 @@
+# VS 2026 development checkpoint
+
+Updated 2026-12-25. Current extension version is 0.2.17 on branch `vs2026-isolated-trial`.
+
+## Current issue
+
+The cloud desktop reported that forming a second composite tab can leave the editor blank and cause composite tabs to disappear. Closing members until only a single ordinary file remains restores editor rendering. This issue remains unresolved on Visual Studio 2026.
+
+Reproduce both opening orders with two pairs of files sharing their respective stems.
+
+1. Open `MagnetSample.h`, then `MagnetSample.cpp` to form the first composite. Open the long filename `.h`, inspect its editor, then open its matching `.cpp`. Switch between both composites and their suffixes.
+2. Open both `.h` files first. Open the first matching `.cpp`, inspect the first composite and the remaining ordinary tab, then open the second `.cpp`. Inspect both composites and switch between them.
+
+## Latest implementation
+
+- The actually selected native document tab takes precedence over activation history when choosing a composite's visible member. The hiding path restores selected tabs instead of applying zero width or opacity to them.
+- Long shared filenames use a middle ellipsis. The composite width limit adds measured suffix widths and configured spacing to the native tab width limit.
+- Tab grouping no longer automatically reorders the native document collection when files open.
+- Composite filename, suffix, pin, and close tooltips use Windows native tooltips positioned through system cursor coordinates. WPF tooltip suppression is restored when the composite is removed.
+- Pinning toggles all members and keeps pinned files eligible for grouping.
+
+## Verification so far
+
+Both opening orders passed the VS 2022 isolated regression harness, including suffix navigation and checks that selected native tabs were not hidden. Those checks do not establish VS 2026 editor rendering correctness.
+
+VS 2026 Professional 18.13.2 was installed locally. Version 0.2.17 was installed into the `TabMagnet2026Exp` profile and visually checked with `MagnetSample.h` and `MagnetSample.cpp`. The first composite and source editor displayed correctly. UI testing stopped before opening the long filename. Both full VS 2026 reproduction sequences remain pending.
+
+## Build and continue
+
+With VS 2022 installed, run `./Build.ps1 -ExperimentalVS2026`. Copy `VS2026-Experiment.cmd` and the files from `samples` into the generated `artifacts` directory. Close VS 2026 and run the copied launcher. It installs or updates the trial in `TabMagnet2026Exp`, refreshes extension registration, and launches with activity logging.
+
+The experimental build enables grouping only in its intended experimental profile. Installing its VSIX into the regular VS 2026 profile leaves grouping disabled. Pass `/uninstall` to the launcher to uninstall the experimental package.
+
+The build currently uses VS 2022 compiler and SDK references. It downloads the pinned VSSDK build tools on the first build. Supply `-SdkRoot` with extracted build tools for offline builds.
