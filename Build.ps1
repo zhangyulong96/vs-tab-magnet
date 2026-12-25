@@ -73,20 +73,13 @@ if (!$SdkRoot) {
 $SdkRoot = (Resolve-Path -LiteralPath $SdkRoot).Path
 
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'extension.template.vsixmanifest') -Raw
-$versions = [ordered]@{
-    '2022' = '[17.0,18.0)'
-    '2026' = '[18.0,19.0)'
+$sourceManifest = Join-Path $buildDirectory 'VS2022.vsixmanifest'
+[IO.File]::WriteAllText($sourceManifest, $manifest.Replace('@VersionRange@', '[17.0,18.0)'))
+$destination = Join-Path $outputPath 'VSTabMagnet-VS2022.vsix'
+$fileManifest = Join-Path $buildDirectory 'VS2022.files.xml'
+$project = Join-Path $PSScriptRoot 'Package.proj'
+& $msbuild $project /nologo /verbosity:minimal "/p:SdkRoot=$SdkRoot" "/p:SourceManifest=$sourceManifest" "/p:FileManifest=$fileManifest" "/p:TargetVsix=$destination"
+if ($LASTEXITCODE -ne 0) {
+    throw "VSIX packaging for Visual Studio 2022 failed with exit code $LASTEXITCODE."
 }
-
-foreach ($version in $versions.Keys) {
-    $sourceManifest = Join-Path $buildDirectory "VS$version.vsixmanifest"
-    [IO.File]::WriteAllText($sourceManifest, $manifest.Replace('@VersionRange@', $versions[$version]))
-    $destination = Join-Path $outputPath "VSTabMagnet-VS$version.vsix"
-    $fileManifest = Join-Path $buildDirectory "VS$version.files.xml"
-    $project = Join-Path $PSScriptRoot 'Package.proj'
-    & $msbuild $project /nologo /verbosity:minimal "/p:SdkRoot=$SdkRoot" "/p:SourceManifest=$sourceManifest" "/p:FileManifest=$fileManifest" "/p:TargetVsix=$destination"
-    if ($LASTEXITCODE -ne 0) {
-        throw "VSIX packaging for Visual Studio $version failed with exit code $LASTEXITCODE."
-    }
-    Get-Item -LiteralPath $destination
-}
+Get-Item -LiteralPath $destination

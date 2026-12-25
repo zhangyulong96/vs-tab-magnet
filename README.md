@@ -6,9 +6,9 @@ The default groups cover C/C++, XAML, Avalonia, Razor, ASP.NET, designer files, 
 
 ## Install
 
-Choose `VSTabMagnet-VS2022.vsix` for Visual Studio 2022 x64 or `VSTabMagnet-VS2026.vsix` for Visual Studio 2026 x64. Close Visual Studio, run the VSIX, and select the intended instance. The packages include the extension and its language files and can be installed offline.
+Use `VSTabMagnet-VS2022.vsix` for Visual Studio 2022 x64. Close Visual Studio, run the VSIX, and select the intended instance. The package includes the extension and its language files for offline installation.
 
-The Visual Studio 2026 package is a preview pending a runtime test on that version.
+The Visual Studio 2026 preview has been withdrawn while we investigate a report of menu load errors and blank editors after installation.
 
 ## Settings
 
@@ -33,13 +33,13 @@ Copy `Languages/en.xml` to a new `.xml` file in the same directory. Change the r
 
 ## Recover Visual Studio 2026
 
-Close Visual Studio and double-click `VS2026-SafeMode.cmd`. It locates the installed Visual Studio 2026 instance and launches it with third-party packages disabled for that session. In **Extensions → Manage Extensions → Installed**, uninstall **Tab Magnet**. Then restart Visual Studio normally.
+Save any open files, exit Visual Studio 2026, and run `VS2026-Uninstall-Tab-Magnet.cmd` from this repository on the machine where Visual Studio is installed. It uses the local Visual Studio installer and targets Tab Magnet by its extension ID. After successful uninstallation, start Visual Studio normally.
 
-If automatic discovery misses your instance, run Visual Studio 2026's `devenv.exe` with `/SafeMode`.
+`VS2026-SafeMode.cmd` starts Visual Studio 2026 with third-party packages disabled for that session. Run `devenv.exe /SafeMode` directly if automatic discovery misses your instance.
 
 ## Build
 
-On Windows with Visual Studio 2022 installed, run `./Build.ps1`. It locates the installed C# compiler and SDK assemblies and produces both VSIX packages in `artifacts`. It downloads the pinned VSSDK build tools from NuGet on the first build. Use `-SdkRoot` to provide an extracted copy for offline builds, or `-VisualStudioPath` to select a particular VS 2022 installation.
+On Windows with Visual Studio 2022 installed, run `./Build.ps1`. It locates the installed C# compiler and SDK assemblies and produces `VSTabMagnet-VS2022.vsix` in `artifacts`. It downloads the pinned VSSDK build tools from NuGet on the first build. Use `-SdkRoot` to provide an extracted copy for offline builds, or `-VisualStudioPath` to select a particular VS 2022 installation.
 
 The extension uses public VSSDK frame notifications and the native tab presentation implementation of the Visual Studio shell. Test compatibility in each IDE family after updating Visual Studio.
 
