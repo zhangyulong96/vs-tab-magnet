@@ -245,10 +245,8 @@ namespace RelatedTabs
 
         private void OpenTab(Tab tab)
         {
-            // Transfer the composite header to the target tab before activating its editor.
-            // The shell must see the target at its full width when laying out the document.
-            RememberActiveFrame(tab.Frame);
-            refresh();
+            // Let the shell activate the editor with its native tab fully restored.
+            Reset();
             try
             {
                 int result = tab.Frame.Show();
@@ -264,7 +262,9 @@ namespace RelatedTabs
             }
             finally
             {
-                refresh();
+                // Wait for queued activation and layout work to finish before regrouping.
+                // Rebuilding while Show is still changing selection can hide the editor.
+                System.Windows.Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, refresh);
             }
             ActivityLog.LogWarning("Tab Magnet", "Visual Studio could not activate the selected editor.");
         }
