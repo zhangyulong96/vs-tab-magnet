@@ -2,11 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
 
 namespace RelatedTabs
 {
@@ -14,7 +18,11 @@ namespace RelatedTabs
     {
         private const string DocumentTabItemType = "Microsoft.VisualStudio.PlatformUI.Shell.Controls.DocumentTabItem";
         private readonly List<GroupVisual> applied = new List<GroupVisual>();
+        private readonly HashSet<UIElement> inputRoots = new HashSet<UIElement>();
         private readonly HashSet<string> reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly ConditionalWeakTable<IVsWindowFrame, Activation> activations =
+            new ConditionalWeakTable<IVsWindowFrame, Activation>();
+        private long activationOrder;
         private bool templateUnavailableReported;
         private bool discoveryReported;
         private readonly Action schedule;
@@ -47,9 +55,10 @@ namespace RelatedTabs
 
                 TabItem[] siblings = family.Tabs.Select(tab => items[tab.View]).ToArray();
                 int selected = Array.FindIndex(siblings, item => item.IsSelected);
-                int representative = selected < 0 ? 0 : selected;
-                GroupVisual existing = applied.FirstOrDefault(group => group.Matches(family, siblings, representative));
-                next.Add(existing ?? new GroupVisual(family, siblings, representative, appearance, schedule));
+                int representative = FindRepresentative(family, selected);
+                GroupVisual existing = applied.FirstOrDefault(group =>
+                    group.Matches(family, siblings, representative, selected >= 0));
+                next.Add(existing ?? new GroupVisual(family, siblings, representative, selected >= 0, appearance, schedule));
             }
 
             foreach (GroupVisual previous in applied)
@@ -66,7 +75,7 @@ namespace RelatedTabs
                 }
                 try
                 {
-                    if (!group.Apply(OpenTab))
+                    if (!group.Apply(OpenTab, ResolveLastFile))
                     {
                         if (!templateUnavailableReported)
                         {
@@ -87,6 +96,7 @@ namespace RelatedTabs
                     throw;
                 }
             }
+            UpdateInputRoots();
         }
 
         internal void Reset()
@@ -94,13 +104,99 @@ namespace RelatedTabs
             foreach (GroupVisual group in applied)
                 group.Restore();
             applied.Clear();
+            UpdateInputRoots();
         }
 
-        private static void OpenTab(Tab tab)
+        private void UpdateInputRoots()
         {
-            int result = tab.Frame.Show();
-            if (ErrorHandler.Failed(result))
-                ActivityLog.LogWarning("Tab Magnet", "Visual Studio could not activate the selected editor.");
+            HashSet<UIElement> current = new HashSet<UIElement>(applied.Select(group => group.InputRoot)
+                .Where(root => root != null));
+            foreach (UIElement root in inputRoots)
+                if (!current.Contains(root))
+                    root.RemoveHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(HandleHeaderPress));
+            foreach (UIElement root in current)
+                if (!inputRoots.Contains(root))
+                    root.AddHandler(Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(HandleHeaderPress), true);
+            inputRoots.Clear();
+            inputRoots.UnionWith(current);
+        }
+
+        private void HandleHeaderPress(object sender, MouseButtonEventArgs args)
+        {
+            if (args.ChangedButton != MouseButton.Left)
+                return;
+
+            DependencyObject element = args.OriginalSource as DependencyObject;
+            while (element != null)
+            {
+                HeaderNavigation navigation = (HeaderNavigation)element.GetValue(CompositeHeader.NavigationProperty);
+                if (navigation != null)
+                {
+                    if (!(navigation.Marker is GroupVisual group) || !applied.Contains(group))
+                        return;
+
+                    // Capture the target before native tab selection can replace the header.
+                    Action activate = navigation.Resolve();
+                    args.Handled = true;
+                    element.Dispatcher.BeginInvoke(DispatcherPriority.Input, activate);
+                    return;
+                }
+                element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+            }
+        }
+
+        internal void RememberActiveFrame(IVsWindowFrame frame)
+        {
+            if (frame != null)
+                activations.GetValue(frame, key => new Activation()).Order = ++activationOrder;
+        }
+
+        private int FindRepresentative(TabFamily family, int selected)
+        {
+            int representative = selected < 0 ? 0 : selected;
+            long highestOrder = 0;
+            for (int index = 0; index < family.Tabs.Count; index++)
+            {
+                Activation activation;
+                if (activations.TryGetValue(family.Tabs[index].Frame, out activation)
+                    && activation.Order > highestOrder)
+                {
+                    highestOrder = activation.Order;
+                    representative = index;
+                }
+            }
+            if (highestOrder == 0 && selected >= 0)
+                RememberActiveFrame(family.Tabs[selected].Frame);
+            return representative;
+        }
+
+        private Action ResolveLastFile(TabFamily family)
+        {
+            Tab lastFile = family.Tabs[FindRepresentative(family, -1)];
+            return () => OpenTab(lastFile);
+        }
+
+        private void OpenTab(Tab tab)
+        {
+            try
+            {
+                int result = tab.Frame.Show();
+                if (ErrorHandler.Succeeded(result))
+                {
+                    RememberActiveFrame(tab.Frame);
+                    return;
+                }
+            }
+            catch (System.Runtime.InteropServices.COMException)
+            {
+                // The editor may have been closed since the input was queued.
+            }
+            ActivityLog.LogWarning("Tab Magnet", "Visual Studio could not activate the selected editor.");
+        }
+
+        private sealed class Activation
+        {
+            internal long Order;
         }
 
         private static Dictionary<object, TabItem> FindNativeTabs()
@@ -148,30 +244,34 @@ namespace RelatedTabs
             internal readonly TabFamily Family;
             private readonly TabItem[] items;
             private readonly int representative;
+            private readonly bool selected;
             private readonly TabAppearance appearance;
             private readonly Action schedule;
             private PropertyInfo titleProperty;
             private object previousTitle;
             private bool templateApplied;
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
+            internal UIElement InputRoot => PresentationSource.FromVisual(items[representative])?.RootVisual as UIElement;
 
-            internal GroupVisual(TabFamily family, TabItem[] items, int representative, TabAppearance appearance,
-                Action schedule)
+            internal GroupVisual(TabFamily family, TabItem[] items, int representative, bool selected,
+                TabAppearance appearance, Action schedule)
             {
                 Family = family;
                 this.items = items;
                 this.representative = representative;
+                this.selected = selected;
                 this.appearance = appearance;
                 this.schedule = schedule;
             }
 
-            internal bool Matches(TabFamily family, TabItem[] siblings, int selected)
+            internal bool Matches(TabFamily family, TabItem[] siblings, int currentRepresentative, bool isSelected)
             {
-                return representative == selected && Family.Name == family.Name && items.SequenceEqual(siblings)
+                return representative == currentRepresentative && selected == isSelected
+                    && Family.Name == family.Name && items.SequenceEqual(siblings)
                     && Family.Tabs.Select(tab => tab.FileName).SequenceEqual(family.Tabs.Select(tab => tab.FileName));
             }
 
-            internal bool Apply(Action<Tab> open)
+            internal bool Apply(Action<Tab> open, Func<TabFamily, Action> resolveLastFile)
             {
                 Tab anchor = Family.Tabs[representative];
                 TabItem visible = items[representative];
@@ -180,7 +280,7 @@ namespace RelatedTabs
                     return false;
 
                 previousTitle = titleProperty.GetValue(anchor.View);
-                titleProperty.SetValue(anchor.View, CreateHeader(open));
+                titleProperty.SetValue(anchor.View, CreateHeader(open, resolveLastFile));
                 templateApplied = true;
 
                 visible.UpdateLayout();
@@ -222,12 +322,12 @@ namespace RelatedTabs
 
             private void OnContainerUnloaded(object sender, RoutedEventArgs args) => schedule();
 
-            private DataTemplate CreateHeader(Action<Tab> open)
+            private DataTemplate CreateHeader(Action<Tab> open, Func<TabFamily, Action> resolveLastFile)
             {
                 List<HeaderButton> buttons = Family.Tabs.Select(tab =>
                     new HeaderButton(Family.SuffixOf(tab), tab.FileName, () => open(tab))).ToList();
                 return TabHeaderTemplate.Create(Family.Name, buttons, representative, appearance, this,
-                    items[representative].IsSelected);
+                    selected, () => resolveLastFile(Family));
             }
         }
 

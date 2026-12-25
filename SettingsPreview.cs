@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
 
 namespace RelatedTabs
@@ -17,13 +18,27 @@ namespace RelatedTabs
         internal SettingsPreview()
         {
             Margin = new Thickness(0, 4, 0, 5);
-            HorizontalAlignment = HorizontalAlignment.Left;
+            HorizontalAlignment = HorizontalAlignment.Stretch;
             Children.Add(label);
-            Children.Add(new ScrollViewer
+            samples.HorizontalAlignment = HorizontalAlignment.Center;
+            samples.VerticalAlignment = VerticalAlignment.Center;
+            Children.Add(new Border
             {
-                Content = samples,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+                Background = new SolidColorBrush(Color.FromRgb(239, 241, 244)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(211, 214, 219)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                MinHeight = 48,
+                Margin = new Thickness(0, 3, 0, 0),
+                Padding = new Thickness(9, 6, 9, 6),
+                Child = new ScrollViewer
+                {
+                    Content = samples,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+                }
             });
         }
 
@@ -31,7 +46,13 @@ namespace RelatedTabs
         {
             label.Text = caption;
             samples.Children.Clear();
-            samples.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap });
+            samples.Children.Add(new TextBlock
+            {
+                Text = message,
+                TextWrapping = TextWrapping.Wrap,
+                TextAlignment = TextAlignment.Center,
+                Foreground = new SolidColorBrush(Color.FromRgb(48, 53, 61))
+            });
         }
 
         internal void ShowTab(string caption, string[] suffixes, TabAppearance appearance, bool merged)
@@ -74,7 +95,7 @@ namespace RelatedTabs
                 Padding = new Thickness(6, 2, 6, 2),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(3),
-                Margin = new Thickness(0, 3, 4, 0)
+                Margin = new Thickness(2, 0, 2, 0)
             };
             border.SetResourceReference(Border.BorderBrushProperty, SystemColors.ControlDarkBrushKey);
             border.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.FileTabBackgroundBrushKey);

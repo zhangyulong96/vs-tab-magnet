@@ -1,6 +1,6 @@
 # Tab Magnet for Visual Studio
 
-Tab Magnet combines related open files into one tab in Visual Studio's native editor tab strip. For example, opening `Widget.h` and `Widget.cpp` yields a tab with the shared filename `Widget` and two buttons, `.h` and `.cpp`. Click an extension to activate its editor.
+Tab Magnet combines related open files into one tab in Visual Studio's native editor tab strip. For example, opening `Widget.h` and `Widget.cpp` yields a tab with the shared filename `Widget` and two buttons, `.h` and `.cpp`. Click a suffix to go directly to its editor, including from another tab. Click the shared filename to reopen the group's most recently used editor in the current session.
 
 The default groups cover C/C++, XAML, Avalonia, Razor, ASP.NET, designer files, and Angular components. You can define additional groups for any set of suffixes.
 

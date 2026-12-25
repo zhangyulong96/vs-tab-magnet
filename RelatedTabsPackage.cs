@@ -12,8 +12,8 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-[assembly: AssemblyVersion("0.2.1.0")]
-[assembly: AssemblyFileVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.2.2.0")]
+[assembly: AssemblyFileVersion("0.2.2.0")]
 
 namespace RelatedTabs
 {
@@ -50,7 +50,7 @@ namespace RelatedTabs
             options = (MagnetOptions)GetDialogPage(typeof(MagnetOptions));
             LoadRules();
             options.Changed += OptionsChanged;
-            timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle);
+            timer = new DispatcherTimer(DispatcherPriority.Background);
             timer.Interval = TimeSpan.FromMilliseconds(140);
             timer.Tick += ArrangeOpenTabs;
             subscription = frameEvents.AdviseWindowFrameEvents(this);
@@ -106,7 +106,23 @@ namespace RelatedTabs
 
         void IVsWindowFrameEvents.OnActiveFrameChanged(IVsWindowFrame oldFrame, IVsWindowFrame newFrame)
         {
-            ScheduleIfFile(newFrame);
+            RememberFrameChange(oldFrame, newFrame);
+        }
+
+        private void RememberFrameChange(IVsWindowFrame oldFrame, IVsWindowFrame newFrame)
+        {
+            DispatcherTimer currentTimer = timer;
+            if (currentTimer == null)
+                return;
+            if (!currentTimer.Dispatcher.CheckAccess())
+            {
+                currentTimer.Dispatcher.BeginInvoke(new Action(() => RememberFrameChange(oldFrame, newFrame)));
+                return;
+            }
+
+            presentation.RememberActiveFrame(oldFrame);
+            presentation.RememberActiveFrame(newFrame);
+            Schedule();
         }
 
         private void ScheduleIfFile(IVsWindowFrame frame)

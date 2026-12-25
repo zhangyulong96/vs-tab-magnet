@@ -11,11 +11,12 @@ namespace RelatedTabs
     internal static class TabHeaderTemplate
     {
         internal static DataTemplate Create(string title, IReadOnlyList<HeaderButton> suffixes, int active,
-            TabAppearance appearance, object marker, bool selected = false)
+            TabAppearance appearance, object marker, bool selected = false, Func<Action> openTitle = null)
         {
             FrameworkElementFactory factory = new FrameworkElementFactory(typeof(CompositeHeader));
             factory.SetValue(CompositeHeader.HeaderProperty, new HeaderLayout(title, suffixes, active, appearance,
-                marker, selected ? EnvironmentColors.FileTabSelectedTextBrushKey : EnvironmentColors.FileTabTextBrushKey));
+                marker, selected ? EnvironmentColors.FileTabSelectedTextBrushKey : EnvironmentColors.FileTabTextBrushKey,
+                openTitle));
             return new DataTemplate { VisualTree = factory };
         }
     }
@@ -24,6 +25,8 @@ namespace RelatedTabs
     {
         internal static readonly DependencyProperty HeaderProperty = DependencyProperty.Register(
             "Header", typeof(HeaderLayout), typeof(CompositeHeader), new PropertyMetadata(null, HeaderChanged));
+        internal static readonly DependencyProperty NavigationProperty = DependencyProperty.RegisterAttached(
+            "Navigation", typeof(HeaderNavigation), typeof(CompositeHeader), new PropertyMetadata(null));
 
         private static readonly ControlTemplate ButtonTemplate = CreateButtonTemplate();
 
@@ -48,6 +51,8 @@ namespace RelatedTabs
                 Margin = new Thickness(0, 0, layout.Appearance.NameGap, 0)
             };
             title.SetResourceReference(TextBlock.ForegroundProperty, layout.ForegroundKey);
+            if (layout.OpenTitle != null)
+                title.SetValue(NavigationProperty, new HeaderNavigation(layout.Marker, layout.OpenTitle));
             header.Children.Add(title);
             for (int index = 0; index < layout.Suffixes.Count; index++)
             {
@@ -62,6 +67,8 @@ namespace RelatedTabs
                     Margin = new Thickness(index == 0 ? 0 : layout.Appearance.SuffixGap, 0, 0, 0),
                     FontWeight = index == layout.Active ? FontWeights.Bold : FontWeights.Normal
                 };
+                if (layout.OpenTitle != null)
+                    button.SetValue(NavigationProperty, new HeaderNavigation(layout.Marker, () => entry.Activate));
                 AutomationProperties.SetName(button, entry.Description);
                 Brush color;
                 if (layout.Appearance.Colors.TryGetValue(entry.Suffix, out color))
@@ -103,9 +110,10 @@ namespace RelatedTabs
         internal readonly TabAppearance Appearance;
         internal readonly object Marker;
         internal readonly object ForegroundKey;
+        internal readonly Func<Action> OpenTitle;
 
         internal HeaderLayout(string title, IReadOnlyList<HeaderButton> suffixes, int active,
-            TabAppearance appearance, object marker, object foregroundKey)
+            TabAppearance appearance, object marker, object foregroundKey, Func<Action> openTitle)
         {
             Title = title;
             Suffixes = suffixes;
@@ -113,6 +121,19 @@ namespace RelatedTabs
             Appearance = appearance;
             Marker = marker;
             ForegroundKey = foregroundKey;
+            OpenTitle = openTitle;
+        }
+    }
+
+    internal sealed class HeaderNavigation
+    {
+        internal readonly object Marker;
+        internal readonly Func<Action> Resolve;
+
+        internal HeaderNavigation(object marker, Func<Action> resolve)
+        {
+            Marker = marker;
+            Resolve = resolve;
         }
     }
 
