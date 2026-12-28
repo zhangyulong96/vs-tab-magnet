@@ -83,6 +83,18 @@ namespace RelatedTabs
             }
 #endif
 
+            bool pinnedOrderChanged = false;
+            foreach (TabFamily family in familyList)
+            {
+                if (family.Tabs.Any(tab => !items.ContainsKey(tab.View)))
+                    continue;
+                GroupVisual current = applied.FirstOrDefault(group => family.Tabs.All(tab =>
+                    group.Family.Tabs.Any(old => ReferenceEquals(old.View, tab.View))));
+                pinnedOrderChanged |= nativeTabs.KeepPinnedFamilyTogether(family, current?.RepresentativeView);
+            }
+            if (pinnedOrderChanged)
+                items = FindNativeTabs();
+
             List<GroupVisual> next = new List<GroupVisual>();
             foreach (TabFamily family in familyList)
             {
@@ -490,6 +502,7 @@ namespace RelatedTabs
             private readonly List<HiddenTab> hidden = new List<HiddenTab>();
             internal UIElement InputRoot => PresentationSource.FromVisual(items[representative])?.RootVisual as UIElement;
             internal bool Contains(TabItem item) => items.Contains(item);
+            internal object RepresentativeView => Family.Tabs[representative].View;
             internal string RepresentativeDescription => Describe(Family.Tabs[representative].View)
                 + " isSelected=" + items[representative].IsSelected
                 + " ownerSelected=" + Describe((ItemsControl.ItemsControlFromItemContainer(items[representative]) as Selector)?.SelectedItem);

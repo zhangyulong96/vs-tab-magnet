@@ -13,8 +13,8 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-[assembly: AssemblyVersion("0.2.19.0")]
-[assembly: AssemblyFileVersion("0.2.19.0")]
+[assembly: AssemblyVersion("0.2.20.0")]
+[assembly: AssemblyFileVersion("0.2.20.0")]
 
 namespace RelatedTabs
 {
@@ -332,6 +332,58 @@ namespace RelatedTabs
         private PropertyInfo isVisible;
         private MethodInfo canMove;
         private MethodInfo move;
+
+        internal bool KeepPinnedFamilyTogether(TabFamily family, object currentHeader)
+        {
+            object group = family.Tabs[0].Group;
+            if (isPinned == null || !isPinned.CanWrite ||
+                !family.Tabs.Any(tab => (bool)isPinned.GetValue(tab.View)))
+                return false;
+
+            PropertyInfo pinnedViews = group.GetType().GetProperty("PinnedViews", Members);
+            MethodInfo movePinned = group.GetType().GetMethod("MovePinnedView", Members);
+            if (pinnedViews == null || movePinned == null)
+                return false;
+
+            List<object> order = ((IEnumerable)pinnedViews.GetValue(group)).Cast<object>().ToList();
+            List<object> members = order.Where(view => family.Tabs.Any(tab => ReferenceEquals(tab.View, view))).ToList();
+            if (members.Count == 0)
+                return false;
+
+            bool changed = false;
+            if (members.Count < family.Tabs.Count)
+            {
+                currentHeader = null;
+                foreach (Tab tab in family.Tabs.Where(tab => !(bool)isPinned.GetValue(tab.View)))
+                {
+                    isPinned.SetValue(tab.View, true);
+                    changed = true;
+                }
+                order = ((IEnumerable)pinnedViews.GetValue(group)).Cast<object>().ToList();
+            }
+
+            object anchor = members.Any(view => ReferenceEquals(view, currentHeader)) ? currentHeader : members[0];
+            members = order.Where(view => family.Tabs.Any(tab => ReferenceEquals(tab.View, view))).ToList();
+            if (members.Count != family.Tabs.Count || order.IndexOf(members.Last()) - order.IndexOf(members[0]) == members.Count - 1)
+                return changed;
+
+            object previous = anchor;
+            foreach (object member in members.Where(view => !ReferenceEquals(view, anchor)))
+            {
+                int from = order.IndexOf(member);
+                int after = order.IndexOf(previous);
+                int destination = from < after ? after : after + 1;
+                if (from != destination)
+                {
+                    movePinned.Invoke(group, new[] { member, (object)destination });
+                    order.RemoveAt(from);
+                    order.Insert(destination, member);
+                    changed = true;
+                }
+                previous = member;
+            }
+            return changed;
+        }
 
         internal bool TryGetRegularTab(IVsWindowFrame frame, out object view, out object group)
         {
