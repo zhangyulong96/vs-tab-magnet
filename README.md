@@ -6,11 +6,12 @@ The default groups cover C/C++, XAML, Avalonia, Razor, ASP.NET, designer files, 
 
 ## Install
 
-Use `VSTabMagnet-VS2022.vsix` for Visual Studio 2022 x64. Close Visual Studio, run the VSIX, and select the intended instance. The package includes the extension and its language files for offline installation.
+Download the package for your version of Visual Studio from [GitHub Releases](https://github.com/zhangyulong96/vs-tab-magnet/releases).
 
-The Visual Studio 2026 preview has been withdrawn while we investigate a report of menu load errors and blank editors after installation.
+- `VSTabMagnet-VS2022.vsix` for Visual Studio 2022 x64
+- `VSTabMagnet-VS2026.vsix` for Visual Studio 2026 x64
 
-The Visual Studio 2026 compatibility trial uses the `TabMagnet2026Exp` experimental profile. `VS2026-Experiment.cmd` refreshes extension registration in that profile before launching the trial. The trial is pending a successful runtime test on Visual Studio 2026.
+Close Visual Studio, then open the VSIX and select your instance. Both packages include the language files for offline installation.
 
 ## Settings
 
@@ -43,6 +44,8 @@ Save any open files, exit Visual Studio 2026, and run `VS2026-Uninstall-Tab-Magn
 
 On Windows with Visual Studio 2022 installed, run `./Build.ps1`. It locates the installed C# compiler and SDK assemblies and produces `VSTabMagnet-VS2022.vsix` in `artifacts`. It downloads the pinned VSSDK build tools from NuGet on the first build. Use `-SdkRoot` to provide an extracted copy for offline builds, or `-VisualStudioPath` to select a particular VS 2022 installation.
 
+Use `-VS2026` to build the VSIX for a normal Visual Studio 2026 installation. Pushing a version tag such as `v0.2.20` runs GitHub Actions to build and publish both VSIX files in one release.
+
 Use `-ExperimentalVS2026` to build the separate trial package. Keep `VS2026-Experiment.cmd` next to the resulting VSIX and a test document named `MagnetSample.h`. Launch the trial with the script. Pass `/uninstall` to remove the trial package from the experimental profile.
 
 The extension uses public VSSDK frame notifications and the native tab presentation implementation of the Visual Studio shell. Test compatibility in each IDE family after updating Visual Studio.
@@ -51,4 +54,4 @@ This is an independent Visual Studio extension. The VS Code extension with the s
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Starting with v0.2.20, new releases use the [MIT + No Claude License (MITNC-1.0)](LICENSE). Tab Magnet's source is publicly available under these terms. The exclusions in MITNC-1.0 mean that it does not meet the OSI Open Source Definition. Releases previously distributed under the MIT License retain their original license.
