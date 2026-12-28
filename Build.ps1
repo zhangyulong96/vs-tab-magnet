@@ -2,10 +2,12 @@ param(
     [string]$VisualStudioPath,
     [string]$OutputDirectory = (Join-Path $PSScriptRoot 'artifacts'),
     [string]$SdkRoot,
-    [switch]$ExperimentalVS2026
+    [switch]$ExperimentalVS2026,
+    [switch]$VS2026
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ExperimentalVS2026 -and $VS2026) { throw 'Choose either VS2026 or ExperimentalVS2026.' }
 
 if (!$VisualStudioPath) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
@@ -44,6 +46,7 @@ foreach ($dependency in @($compiler, "$compiler.config", $msbuild) + $references
 
 $arguments = @('/nologo', '/target:library', '/optimize+', '/deterministic+', '/warnaserror', "/out:$dll")
 if ($ExperimentalVS2026) { $arguments += '/define:TABMAGNET_EXPERIMENT' }
+if ($VS2026) { $arguments += '/define:TABMAGNET_VS2026' }
 $arguments += $references | ForEach-Object { "/reference:$_" }
 $arguments += Join-Path $PSScriptRoot 'RelatedTabsPackage.cs'
 $arguments += Join-Path $PSScriptRoot 'TabRules.cs'
@@ -80,6 +83,10 @@ $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'extension.templat
 $registration = Join-Path $PSScriptRoot 'RelatedTabs.pkgdef'
 $target = 'VS2022'
 $versionRange = '[17.0,18.0)'
+if ($VS2026) {
+    $target = 'VS2026'
+    $versionRange = '[18.0,19.0)'
+}
 if ($ExperimentalVS2026) {
     $target = 'VS2026-Experiment'
     $versionRange = '[18.0,19.0)'

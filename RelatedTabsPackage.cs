@@ -13,8 +13,8 @@ using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
-[assembly: AssemblyVersion("0.2.17.0")]
-[assembly: AssemblyFileVersion("0.2.17.0")]
+[assembly: AssemblyVersion("0.2.19.0")]
+[assembly: AssemblyFileVersion("0.2.19.0")]
 
 namespace RelatedTabs
 {
@@ -93,8 +93,13 @@ namespace RelatedTabs
                 return true;
             }
 #else
+#if TABMAGNET_VS2026
+            if (version.StartsWith("18.", StringComparison.Ordinal))
+                return true;
+#else
             if (version.StartsWith("17.", StringComparison.Ordinal))
                 return true;
+#endif
 #endif
 
             ActivityLog.LogInformation(LogSource, "Tab layout is disabled in this Visual Studio " + version + " profile.");
