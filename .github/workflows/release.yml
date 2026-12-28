@@ -19,7 +19,7 @@ jobs:
       - name: Build VS 2022 and VS 2026 packages
         shell: pwsh
         run: |
-          [xml]$manifest = Get-Content -Raw -LiteralPath 'extension.template.vsixmanifest'
+          [xml]$manifest = Get-Content -Raw -LiteralPath 'packaging/extension.template.vsixmanifest'
           $version = $manifest.PackageManifest.Metadata.Identity.Version
           if ($env:GITHUB_REF_NAME -cne "v$version") {
               throw "Tag $env:GITHUB_REF_NAME does not match the VSIX version $version."

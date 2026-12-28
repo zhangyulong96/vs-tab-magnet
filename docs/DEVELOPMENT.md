@@ -1,6 +1,6 @@
 # VS 2026 development checkpoint
 
-Updated 2026-12-25. Current extension version is 0.2.17 on branch `vs2026-isolated-trial`.
+Updated 2026-12-25. This checkpoint covers extension version 0.2.17 on the former `vs2026-isolated-trial` branch.
 
 ## Current issue
 
@@ -29,7 +29,7 @@ Root cause of the blank editor on VS 2026: the native tab overflow collapsed a h
 
 ## Build and continue
 
-With VS 2022 installed, run `./Build.ps1 -ExperimentalVS2026`. Copy `VS2026-Experiment.cmd` and the files from `samples` into the generated `artifacts` directory. Close VS 2026 and run the copied launcher. It installs or updates the trial in `TabMagnet2026Exp`, refreshes extension registration, and launches with activity logging.
+With VS 2022 installed, run `./Build.ps1 -ExperimentalVS2026`. Copy [VS2026-Experiment.cmd](../scripts/VS2026-Experiment.cmd) and the files from [samples](../samples) into the generated `artifacts` directory. Close VS 2026 and run the copied launcher. It installs or updates the trial in `TabMagnet2026Exp`, refreshes extension registration, and launches with activity logging.
 
 The experimental build enables grouping only in its intended experimental profile. Installing its VSIX into the regular VS 2026 profile leaves grouping disabled. Pass `/uninstall` to the launcher to uninstall the experimental package.
 

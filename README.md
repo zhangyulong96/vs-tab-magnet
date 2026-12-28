@@ -1,23 +1,27 @@
 # Tab Magnet for Visual Studio
 
-Tab Magnet combines related open files into one tab in Visual Studio's native editor tab strip. For example, opening `Widget.h` and `Widget.cpp` yields a tab with the shared filename `Widget` and two buttons, `.h` and `.cpp`. Click a suffix to go directly to its editor, including from another tab. Click the shared filename to reopen the group's most recently used editor in the current session, or drag the filename to reorder the merged tab.
+[English](docs/README.en.md)
 
-The default groups cover C/C++, XAML, Avalonia, Razor, ASP.NET, designer files, and Angular components. You can define additional groups for any set of suffixes.
+Tab Magnet 将 Visual Studio 中已打开的同名文件合并为一个编辑器标签。例如，打开 `Widget.h` 和 `Widget.cpp` 后，标签显示为 `Widget .h .cpp`。点后缀可直接切换到对应文件，点文件名会回到该组上一次使用的文件，拖动文件名可以调整标签顺序。
 
-## Install
+默认支持 C/C++、XAML、Avalonia、Razor、ASP.NET、设计器文件和 Angular 组件，也可以在设置里自定义后缀组合。
 
-Download the package for your version of Visual Studio from [GitHub Releases](https://github.com/zhangyulong96/vs-tab-magnet/releases).
+## 下载与安装
 
-- `VSTabMagnet-VS2022.vsix` for Visual Studio 2022 x64
-- `VSTabMagnet-VS2026.vsix` for Visual Studio 2026 x64
+从 [GitHub Releases](https://github.com/zhangyulong96/vs-tab-magnet/releases/latest) 下载对应的安装包。
 
-Close Visual Studio, then open the VSIX and select your instance. Both packages include the language files for offline installation.
+| Visual Studio | 安装包 |
+| --- | --- |
+| 2022 x64 | `VSTabMagnet-VS2022.vsix` |
+| 2026 x64 | `VSTabMagnet-VS2026.vsix` |
 
-## Settings
+先关闭 Visual Studio，再双击 VSIX 选择要安装的实例。两个安装包都包含语言资源，可离线安装。
 
-Open **Tools → Options → Tab Magnet → Grouping**. The merge switch, rule editor, color table, and two spacing fields each have a draft preview. The English and Simplified Chinese language selector immediately updates the settings page labels.
+## 设置
 
-Enter one family per line, in display order. The files must share the name before the matched suffix. Place more specific rules before general ones.
+在 Visual Studio 中打开 **工具 → 选项 → Tab Magnet → 分组**。可以设置合并开关、后缀规则、后缀颜色、文件名与后缀的间距，以及相邻后缀之间的间距。这些设置可以先在页面预览，确认后应用到已打开的标签。语言可切换简体中文和英文，切换后设置项文字会立即更新。
+
+每行配置一组后缀，按希望显示的顺序填写。参与分组的文件在去掉匹配后缀后需要同名。更具体的规则放在前面。
 
 ```text
 .h .hpp .c .cpp .inl
@@ -26,32 +30,31 @@ Enter one family per line, in display order. The files must share the name befor
 .component.ts .component.html .component.scss .component.spec.ts
 ```
 
-The color table shows the suffix in the left column and a color swatch in the right column. Click the swatch to open the color picker. Use **Reset** to make that suffix follow the Visual Studio theme again.
+颜色表左侧是后缀，右侧是色块。点击色块打开颜色选择器，点 **重置** 可恢复跟随 Visual Studio 主题。间距单位为设备无关像素。分组以编辑器窗格为范围。文件位于不同目录时，需要在同一个 Visual Studio 项目中找到唯一匹配。
 
-Both spacing fields use device-independent pixels. Confirm the settings to apply the draft to existing tabs. Groups are scoped to an editor pane. Pinned and preview editor tabs retain their native behavior. For files in different directories, the extension requires an unambiguous match within the same Visual Studio project.
+## VS 2026 恢复
 
-## Add a translation
+如果安装后需要回退，保存文件并退出 VS 2026，在安装插件的电脑上运行 [VS2026-Uninstall-Tab-Magnet.cmd](scripts/VS2026-Uninstall-Tab-Magnet.cmd)，卸载后按平时的方式启动 Visual Studio。也可以运行 [VS2026-SafeMode.cmd](scripts/VS2026-SafeMode.cmd)，或在命令行执行 `devenv.exe /SafeMode`，以安全模式临时启动。
 
-Copy `Languages/en.xml` to a new `.xml` file in the same directory. Change the root's `code` and `name`, and translate each `text` element while preserving its key. Rebuild the VSIX or copy the resource to the installed extension's `Languages` directory and restart Visual Studio. The settings page discovers resource files automatically. Missing keys use the embedded English text.
+## 开发
 
-## Recover Visual Studio 2026
+在已安装 Visual Studio 2022 的 Windows 上，从仓库根目录运行以下命令。
 
-Save any open files, exit Visual Studio 2026, and run `VS2026-Uninstall-Tab-Magnet.cmd` from this repository on the machine where Visual Studio is installed. It uses the local Visual Studio installer and targets Tab Magnet by its extension ID. After successful uninstallation, start Visual Studio normally.
+```powershell
+./Build.ps1
+./Build.ps1 -VS2026
+```
 
-`VS2026-SafeMode.cmd` starts Visual Studio 2026 with third-party packages disabled for that session. Run `devenv.exe /SafeMode` directly if automatic discovery misses your instance.
+安装包生成到 `artifacts/`。首次构建会从 NuGet 下载指定版本的 VSSDK 构建工具。离线构建可用 `-SdkRoot` 指定已解压的 SDK，也可用 `-VisualStudioPath` 指定 VS 2022 的安装路径。推送与包版本一致的 `vX.Y.Z` 标签会触发 GitHub Actions，将两个 VSIX 发布到同一个 Release。
 
-## Build
+- [src/](src/) 存放 C# 源码和语言资源。
+- [packaging/](packaging/) 存放 VSIX 清单、扩展注册和打包项目。
+- [scripts/](scripts/) 存放 VS 2026 的安装、试验和恢复脚本。
+- [samples/](samples/) 存放标签分组的复现文件。
+- [docs/](docs/) 存放英文说明和开发记录。
 
-On Windows with Visual Studio 2022 installed, run `./Build.ps1`. It locates the installed C# compiler and SDK assemblies and produces `VSTabMagnet-VS2022.vsix` in `artifacts`. It downloads the pinned VSSDK build tools from NuGet on the first build. Use `-SdkRoot` to provide an extracted copy for offline builds, or `-VisualStudioPath` to select a particular VS 2022 installation.
+新增翻译时，将 [en.xml](src/Languages/en.xml) 复制为同目录下的新 XML，修改根元素的 `code` 和 `name`，保留每条资源的 key，只翻译内容。重新构建，或把资源复制到已安装插件的 `Languages` 目录后重启 Visual Studio。设置页会自动发现新的语言，缺失的条目回退到英文。
 
-Use `-VS2026` to build the VSIX for a normal Visual Studio 2026 installation. Pushing a version tag such as `v0.2.20` runs GitHub Actions to build and publish both VSIX files in one release.
+## 许可证
 
-Use `-ExperimentalVS2026` to build the separate trial package. Keep `VS2026-Experiment.cmd` next to the resulting VSIX and a test document named `MagnetSample.h`. Launch the trial with the script. Pass `/uninstall` to remove the trial package from the experimental profile.
-
-The extension uses public VSSDK frame notifications and the native tab presentation implementation of the Visual Studio shell. Test compatibility in each IDE family after updating Visual Studio.
-
-This is an independent Visual Studio extension. The VS Code extension with the same display name is a separate project.
-
-## License
-
-Starting with v0.2.20, new releases use the [MIT + No Claude License (MITNC-1.0)](LICENSE). Tab Magnet's source is publicly available under these terms. The exclusions in MITNC-1.0 mean that it does not meet the OSI Open Source Definition. Releases previously distributed under the MIT License retain their original license.
+从 v0.2.20 起，新发布版本使用 [MIT + No Claude License（MITNC-1.0）](LICENSE)。仓库源码公开，许可证包含使用方限制，不符合 OSI 的开源定义。此前以 MIT 许可证发布的版本仍沿用原许可证。

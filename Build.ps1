@@ -21,7 +21,10 @@ $ide = Join-Path $VisualStudioPath 'Common7\IDE'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $VisualStudioPath 'MSBuild\Current\Bin\Roslyn\csc.exe'
 $msbuild = Join-Path $VisualStudioPath 'MSBuild\Current\Bin\amd64\MSBuild.exe'
-$dll = Join-Path $PSScriptRoot 'RelatedTabs.dll'
+$sourceDirectory = Join-Path $PSScriptRoot 'src'
+$packagingDirectory = Join-Path $PSScriptRoot 'packaging'
+$buildDirectory = (New-Item -ItemType Directory -Path (Join-Path $PSScriptRoot 'obj') -Force).FullName
+$dll = Join-Path $buildDirectory 'RelatedTabs.dll'
 $references = @(
     (Join-Path $ide 'PublicAssemblies\Microsoft.VisualStudio.Shell.15.0.dll'),
     (Join-Path $ide 'PublicAssemblies\Microsoft.VisualStudio.Shell.Framework.dll'),
@@ -48,23 +51,22 @@ $arguments = @('/nologo', '/target:library', '/optimize+', '/deterministic+', '/
 if ($ExperimentalVS2026) { $arguments += '/define:TABMAGNET_EXPERIMENT' }
 if ($VS2026) { $arguments += '/define:TABMAGNET_VS2026' }
 $arguments += $references | ForEach-Object { "/reference:$_" }
-$arguments += Join-Path $PSScriptRoot 'RelatedTabsPackage.cs'
-$arguments += Join-Path $PSScriptRoot 'TabRules.cs'
-$arguments += Join-Path $PSScriptRoot 'GroupedTabPresentation.cs'
-$arguments += Join-Path $PSScriptRoot 'MagnetOptions.cs'
-$arguments += Join-Path $PSScriptRoot 'TabAppearance.cs'
-$arguments += Join-Path $PSScriptRoot 'LanguageResources.cs'
-$arguments += Join-Path $PSScriptRoot 'SuffixColorEditor.cs'
-$arguments += Join-Path $PSScriptRoot 'TabHeaderTemplate.cs'
-$arguments += Join-Path $PSScriptRoot 'SettingsPreview.cs'
-$englishResource = Join-Path $PSScriptRoot 'Languages\en.xml'
+$arguments += Join-Path $sourceDirectory 'RelatedTabsPackage.cs'
+$arguments += Join-Path $sourceDirectory 'TabRules.cs'
+$arguments += Join-Path $sourceDirectory 'GroupedTabPresentation.cs'
+$arguments += Join-Path $sourceDirectory 'MagnetOptions.cs'
+$arguments += Join-Path $sourceDirectory 'TabAppearance.cs'
+$arguments += Join-Path $sourceDirectory 'LanguageResources.cs'
+$arguments += Join-Path $sourceDirectory 'SuffixColorEditor.cs'
+$arguments += Join-Path $sourceDirectory 'TabHeaderTemplate.cs'
+$arguments += Join-Path $sourceDirectory 'SettingsPreview.cs'
+$englishResource = Join-Path $sourceDirectory 'Languages\en.xml'
 $arguments += "/resource:$englishResource,TabMagnet.Languages.en.xml"
 & $compiler @arguments
 if ($LASTEXITCODE -ne 0) {
     throw "C# compilation failed with exit code $LASTEXITCODE."
 }
 
-$buildDirectory = (New-Item -ItemType Directory -Path (Join-Path $PSScriptRoot 'obj') -Force).FullName
 $outputPath = (New-Item -ItemType Directory -Path $OutputDirectory -Force).FullName
 if (!$SdkRoot) {
     $sdkVersion = '17.11.439'
@@ -79,8 +81,8 @@ if (!$SdkRoot) {
 }
 $SdkRoot = (Resolve-Path -LiteralPath $SdkRoot).Path
 
-$manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'extension.template.vsixmanifest') -Raw
-$registration = Join-Path $PSScriptRoot 'RelatedTabs.pkgdef'
+$manifest = Get-Content -LiteralPath (Join-Path $packagingDirectory 'extension.template.vsixmanifest') -Raw
+$registration = Join-Path $packagingDirectory 'RelatedTabs.pkgdef'
 $target = 'VS2022'
 $versionRange = '[17.0,18.0)'
 if ($VS2026) {
@@ -102,8 +104,8 @@ $sourceManifest = Join-Path $buildDirectory "$target.vsixmanifest"
 [IO.File]::WriteAllText($sourceManifest, $manifest.Replace('@VersionRange@', $versionRange))
 $destination = Join-Path $outputPath "VSTabMagnet-$target.vsix"
 $fileManifest = Join-Path $buildDirectory "$target.files.xml"
-$project = Join-Path $PSScriptRoot 'Package.proj'
-& $msbuild $project /nologo /verbosity:minimal "/p:SdkRoot=$SdkRoot" "/p:SourceManifest=$sourceManifest" "/p:FileManifest=$fileManifest" "/p:TargetVsix=$destination" "/p:RegistrationFile=$registration"
+$project = Join-Path $packagingDirectory 'Package.proj'
+& $msbuild $project /nologo /verbosity:minimal "/p:SdkRoot=$SdkRoot" "/p:SourceManifest=$sourceManifest" "/p:FileManifest=$fileManifest" "/p:TargetVsix=$destination" "/p:RegistrationFile=$registration" "/p:ExtensionAssembly=$dll"
 if ($LASTEXITCODE -ne 0) {
     throw "VSIX packaging for $target failed with exit code $LASTEXITCODE."
 }

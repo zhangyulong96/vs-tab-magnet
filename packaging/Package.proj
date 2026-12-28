@@ -7,13 +7,13 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageFile Include="$(MSBuildThisFileDirectory)RelatedTabs.dll;$(MSBuildThisFileDirectory)LICENSE">
+    <PackageFile Include="$(ExtensionAssembly);$(MSBuildThisFileDirectory)..\LICENSE">
       <TargetPath>%(Filename)%(Extension)</TargetPath>
     </PackageFile>
     <PackageFile Include="$(RegistrationFile)">
       <TargetPath>RelatedTabs.pkgdef</TargetPath>
     </PackageFile>
-    <PackageFile Include="$(MSBuildThisFileDirectory)Languages\*.xml">
+    <PackageFile Include="$(MSBuildThisFileDirectory)..\src\Languages\*.xml">
       <TargetPath>Languages\%(Filename)%(Extension)</TargetPath>
     </PackageFile>
   </ItemGroup>
